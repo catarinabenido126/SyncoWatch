@@ -1,3 +1,4 @@
+
 package com.syncowatch.app.ui.patient
 
 import androidx.compose.foundation.background
@@ -20,24 +21,60 @@ import com.syncowatch.app.ui.theme.SyncoWatchTheme
 
 
 // =====================================================
-// DADOS EXCLUSIVAMENTE SIMULADOS
+// ESTRUTURA DOS DADOS DO HISTÓRICO
 // =====================================================
 
-private data class DemoHistoryData(
+data class PatientHistoryData(
     val labels: List<String>,
     val heartRate: List<Float>,
     val spo2: List<Float>,
     val rmssd: List<Float>
 )
 
-private fun getDemoHistoryData(period: Int): DemoHistoryData {
+
+// =====================================================
+// ESTADOS POSSÍVEIS DO HISTÓRICO
+// =====================================================
+
+sealed interface PatientHistoryState {
+
+    // Dados fictícios para demonstração
+    object Demonstracao : PatientHistoryState
+
+    // Pedido ao servidor em curso
+    object ACarregar : PatientHistoryState
+
+    // Pedido concluído, mas sem medições
+    object SemDados : PatientHistoryState
+
+    // Erro durante o pedido
+    data class Erro(
+        val mensagem: String = "Não foi possível carregar o histórico."
+    ) : PatientHistoryState
+
+    // Dados reais recebidos
+    data class Disponivel(
+        val dados: PatientHistoryData
+    ) : PatientHistoryState
+}
+
+
+// =====================================================
+// DADOS EXCLUSIVAMENTE SIMULADOS
+// =====================================================
+
+private fun getDemoHistoryData(
+    period: Int
+): PatientHistoryData {
 
     return when (period) {
 
         // ÚLTIMAS 24 HORAS
 
-        0 -> DemoHistoryData(
-            labels = listOf("00h", "06h", "12h", "18h", "24h"),
+        0 -> PatientHistoryData(
+            labels = listOf(
+                "00h", "06h", "12h", "18h", "24h"
+            ),
 
             heartRate = listOf(
                 68f, 72f, 75f, 73f, 78f,
@@ -60,7 +97,7 @@ private fun getDemoHistoryData(period: Int): DemoHistoryData {
 
         // ÚLTIMOS 7 DIAS
 
-        1 -> DemoHistoryData(
+        1 -> PatientHistoryData(
             labels = listOf(
                 "Seg", "Ter", "Qua", "Qui",
                 "Sex", "Sáb", "Dom"
@@ -84,7 +121,7 @@ private fun getDemoHistoryData(period: Int): DemoHistoryData {
 
         // ÚLTIMOS 30 DIAS
 
-        else -> DemoHistoryData(
+        else -> PatientHistoryData(
             labels = listOf(
                 "Dia 1", "Dia 10", "Dia 20", "Dia 30"
             ),
@@ -116,7 +153,11 @@ private fun getDemoHistoryData(period: Int): DemoHistoryData {
 // =====================================================
 
 @Composable
-fun PatientHistory() {
+fun PatientHistory(
+    estado: PatientHistoryState = PatientHistoryState.Demonstracao,
+    onTentarNovamente: (() -> Unit)? = null,
+    onPeriodoAlterado: (Int) -> Unit = {}
+) {
 
     var periodoSelecionado by rememberSaveable {
         mutableIntStateOf(0)
@@ -128,7 +169,19 @@ fun PatientHistory() {
         "30 dias"
     )
 
-    val dados = getDemoHistoryData(periodoSelecionado)
+    // Os dados fictícios só são usados
+    // quando o estado é Demonstração.
+
+    val dados = when (estado) {
+
+        is PatientHistoryState.Demonstracao ->
+            getDemoHistoryData(periodoSelecionado)
+
+        is PatientHistoryState.Disponivel ->
+            estado.dados
+
+        else -> null
+    }
 
     Column(
         modifier = Modifier
@@ -139,7 +192,6 @@ fun PatientHistory() {
     ) {
 
         Spacer(Modifier.height(35.dp))
-
 
         // =================================================
         // CABEÇALHO
@@ -162,27 +214,28 @@ fun PatientHistory() {
 
         Spacer(Modifier.height(15.dp))
 
-
         // =================================================
         // AVISO DE DEMONSTRAÇÃO
         // =================================================
 
-        Surface(
-            color = SyncoWatchColors.AzulClaro,
-            shape = RoundedCornerShape(12.dp)
-        ) {
+        if (estado is PatientHistoryState.Demonstracao) {
 
-            Text(
-                text = "DEMONSTRAÇÃO — Dados fictícios, não clínicos",
-                modifier = Modifier.padding(12.dp),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SyncoWatchColors.AzulPetroleo
-            )
+            Surface(
+                color = SyncoWatchColors.AzulClaro,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+
+                Text(
+                    text = "DEMONSTRAÇÃO — Dados fictícios, não clínicos",
+                    modifier = Modifier.padding(12.dp),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+            }
         }
 
         Spacer(Modifier.height(22.dp))
-
 
         // =================================================
         // FILTROS TEMPORAIS
@@ -199,7 +252,14 @@ fun PatientHistory() {
                     selected = periodoSelecionado == indice,
 
                     onClick = {
-                        periodoSelecionado = indice
+                        if (periodoSelecionado != indice) {
+
+                            periodoSelecionado = indice
+
+                            // Quando existir API, o ecrã superior
+                            // poderá pedir os dados deste período.
+                            onPeriodoAlterado(indice)
+                        }
                     },
 
                     label = {
@@ -221,59 +281,184 @@ fun PatientHistory() {
 
         Spacer(Modifier.height(25.dp))
 
-
         // =================================================
-        // GRÁFICO DA FREQUÊNCIA CARDÍACA
-        // =================================================
-
-        HistoryGraphCard(
-            title = "Frequência cardíaca",
-            subtitle = "Evolução da frequência cardíaca",
-            values = dados.heartRate,
-            labels = dados.labels,
-            unit = "bpm"
-        )
-
-        Spacer(Modifier.height(16.dp))
-
-
-        // =================================================
-        // GRÁFICO DA SATURAÇÃO DE OXIGÉNIO
+        // CONTEÚDO CONFORME O ESTADO
         // =================================================
 
-        HistoryGraphCard(
-            title = "Saturação de oxigénio",
-            subtitle = "Evolução da SpO₂",
-            values = dados.spo2,
-            labels = dados.labels,
-            unit = "%"
-        )
+        when (estado) {
 
-        Spacer(Modifier.height(16.dp))
+            is PatientHistoryState.ACarregar -> {
 
+                HistoryStatusCard(
+                    titulo = "A carregar histórico",
+                    mensagem = "A obter as medições do período selecionado.",
+                    aCarregar = true
+                )
+            }
 
-        // =================================================
-        // GRÁFICO DA VARIABILIDADE CARDÍACA
-        // =================================================
+            is PatientHistoryState.SemDados -> {
 
-        HistoryGraphCard(
-            title = "Variabilidade cardíaca",
-            subtitle = "Evolução do RMSSD",
-            values = dados.rmssd,
-            labels = dados.labels,
-            unit = "ms"
-        )
+                HistoryStatusCard(
+                    titulo = "Sem medições",
+                    mensagem = "Ainda não existem medições registadas para este período."
+                )
+            }
 
-        Spacer(Modifier.height(28.dp))
+            is PatientHistoryState.Erro -> {
 
+                HistoryStatusCard(
+                    titulo = "Não foi possível carregar o histórico",
+                    mensagem = estado.mensagem,
+                    onTentarNovamente = onTentarNovamente
+                )
+            }
 
-        // =================================================
-        // CRONOLOGIA DE ACONTECIMENTOS
-        // =================================================
+            is PatientHistoryState.Demonstracao,
+            is PatientHistoryState.Disponivel -> {
 
-        PatientTimeline()
+                if (dados != null) {
+
+                    val temMedicoes =
+                        dados.heartRate.isNotEmpty() ||
+                                dados.spo2.isNotEmpty() ||
+                                dados.rmssd.isNotEmpty()
+
+                    if (!temMedicoes) {
+
+                        HistoryStatusCard(
+                            titulo = "Sem medições",
+                            mensagem = "Ainda não existem medições registadas para este período."
+                        )
+
+                    } else {
+
+                        // FREQUÊNCIA CARDÍACA
+
+                        HistoryGraphCard(
+                            title = "Frequência cardíaca",
+                            subtitle = "Evolução da frequência cardíaca",
+                            values = dados.heartRate,
+                            labels = dados.labels,
+                            unit = "bpm"
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        // SATURAÇÃO DE OXIGÉNIO
+
+                        HistoryGraphCard(
+                            title = "Saturação de oxigénio",
+                            subtitle = "Evolução da SpO₂",
+                            values = dados.spo2,
+                            labels = dados.labels,
+                            unit = "%"
+                        )
+
+                        Spacer(Modifier.height(16.dp))
+
+                        // VARIABILIDADE CARDÍACA
+
+                        HistoryGraphCard(
+                            title = "Variabilidade cardíaca",
+                            subtitle = "Evolução do RMSSD",
+                            values = dados.rmssd,
+                            labels = dados.labels,
+                            unit = "ms"
+                        )
+                    }
+                }
+
+                // A cronologia atual também contém
+                // acontecimentos fictícios.
+                // Não aparece como informação real.
+
+                if (estado is PatientHistoryState.Demonstracao) {
+
+                    Spacer(Modifier.height(28.dp))
+
+                    PatientTimeline()
+                }
+            }
+        }
 
         Spacer(Modifier.height(35.dp))
+    }
+}
+
+
+// =====================================================
+// CARTÃO DE ESTADO
+// =====================================================
+
+@Composable
+private fun HistoryStatusCard(
+    titulo: String,
+    mensagem: String,
+    aCarregar: Boolean = false,
+    onTentarNovamente: (() -> Unit)? = null
+) {
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+
+        colors = CardDefaults.cardColors(
+            containerColor = SyncoWatchColors.Branco
+        ),
+
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        )
+    ) {
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(24.dp),
+
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+
+            if (aCarregar) {
+
+                CircularProgressIndicator(
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+
+                Spacer(Modifier.height(18.dp))
+            }
+
+            Text(
+                text = titulo,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SyncoWatchColors.AzulPetroleo
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = mensagem,
+                fontSize = 13.sp,
+                lineHeight = 19.sp,
+                color = SyncoWatchColors.TextoSecundario
+            )
+
+            if (onTentarNovamente != null) {
+
+                Spacer(Modifier.height(20.dp))
+
+                Button(
+                    onClick = onTentarNovamente,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SyncoWatchColors.AzulPetroleo
+                    )
+                ) {
+
+                    Text("Tentar novamente")
+                }
+            }
+        }
     }
 }
 
@@ -290,10 +475,6 @@ private fun HistoryGraphCard(
     labels: List<String>,
     unit: String
 ) {
-
-    val media = values.average()
-    val minimo = values.minOrNull() ?: 0f
-    val maximo = values.maxOrNull() ?: 0f
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -329,48 +510,61 @@ private fun HistoryGraphCard(
 
             Spacer(Modifier.height(22.dp))
 
+            if (values.isEmpty()) {
 
-            // GRÁFICO
-
-            HistoryChart(
-                values = values,
-                labels = labels,
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            Spacer(Modifier.height(18.dp))
-
-            HorizontalDivider(
-                color = SyncoWatchColors.AzulClaro
-            )
-
-            Spacer(Modifier.height(15.dp))
-
-
-            // ESTATÍSTICAS
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-
-                StatisticValue(
-                    label = "Média",
-                    value = "%.1f".format(media),
-                    unit = unit
+                Text(
+                    text = "Sem registos deste parâmetro.",
+                    fontSize = 13.sp,
+                    color = SyncoWatchColors.TextoSecundario
                 )
 
-                StatisticValue(
-                    label = "Mínimo",
-                    value = "%.0f".format(minimo),
-                    unit = unit
+            } else {
+
+                // GRÁFICO
+
+                HistoryChart(
+                    values = values,
+                    labels = labels,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
-                StatisticValue(
-                    label = "Máximo",
-                    value = "%.0f".format(maximo),
-                    unit = unit
+                Spacer(Modifier.height(18.dp))
+
+                HorizontalDivider(
+                    color = SyncoWatchColors.AzulClaro
                 )
+
+                Spacer(Modifier.height(15.dp))
+
+                // ESTATÍSTICAS
+
+                val media = values.average()
+                val minimo = values.minOrNull() ?: 0f
+                val maximo = values.maxOrNull() ?: 0f
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+
+                    StatisticValue(
+                        label = "Média",
+                        value = "%.1f".format(media),
+                        unit = unit
+                    )
+
+                    StatisticValue(
+                        label = "Mínimo",
+                        value = "%.0f".format(minimo),
+                        unit = unit
+                    )
+
+                    StatisticValue(
+                        label = "Máximo",
+                        value = "%.0f".format(maximo),
+                        unit = unit
+                    )
+                }
             }
         }
     }
@@ -411,14 +605,53 @@ private fun StatisticValue(
 
 
 // =====================================================
-// PREVIEW
+// PREVIEWS PARA VERIFICAR OS ESTADOS
 // =====================================================
 
-@Preview(showBackground = true)
+@Preview(showBackground = true, name = "Demonstração")
 @Composable
 fun PatientHistoryPreview() {
 
     SyncoWatchTheme {
         PatientHistory()
+    }
+}
+
+
+@Preview(showBackground = true, name = "A carregar")
+@Composable
+private fun PatientHistoryLoadingPreview() {
+
+    SyncoWatchTheme {
+        PatientHistory(
+            estado = PatientHistoryState.ACarregar
+        )
+    }
+}
+
+
+@Preview(showBackground = true, name = "Sem dados")
+@Composable
+private fun PatientHistoryEmptyPreview() {
+
+    SyncoWatchTheme {
+        PatientHistory(
+            estado = PatientHistoryState.SemDados
+        )
+    }
+}
+
+
+@Preview(showBackground = true, name = "Erro")
+@Composable
+private fun PatientHistoryErrorPreview() {
+
+    SyncoWatchTheme {
+        PatientHistory(
+            estado = PatientHistoryState.Erro(
+                "Não foi possível contactar o servidor."
+            ),
+            onTentarNovamente = {}
+        )
     }
 }
