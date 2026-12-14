@@ -28,46 +28,19 @@ import com.syncowatch.app.ui.SyncoWatchColors
 // PÁGINA DOS DISPOSITIVOS
 // =====================================================
 
+
 @Composable
 fun PatientDevices(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    bleManager: SyncoWatchBleManager,
+    estadoRelogio: String,
+    numeroMedicoes: Int,
+    numeroEventos: Int
 ) {
 
     val context = LocalContext.current
 
-    // ESTADO DO RELÓGIO
 
-    var estadoRelogio by remember {
-        mutableStateOf("Desligado")
-    }
-
-    var numeroMedicoes by remember {
-        mutableIntStateOf(0)
-    }
-
-    var numeroEventos by remember {
-        mutableIntStateOf(0)
-    }
-
-    // GESTOR BLUETOOTH DO RELÓGIO
-
-    val bleManager = remember(context) {
-        SyncoWatchBleManager(
-            context = context,
-
-            onEstado = { estado ->
-                estadoRelogio = estado
-            },
-
-            onMedicao = { _ ->
-                numeroMedicoes++
-            },
-
-            onEvento = { _ ->
-                numeroEventos++
-            }
-        )
-    }
 
     // PERMISSÕES NECESSÁRIAS
 
@@ -99,16 +72,7 @@ fun PatientDevices(
 
         } else {
 
-            estadoRelogio = "Permissão Bluetooth não concedida"
-        }
-    }
-
-    // DESLIGAR QUANDO A PÁGINA É DESTRUÍDA
-
-    DisposableEffect(bleManager) {
-
-        onDispose {
-            bleManager.desligar()
+            // Permissão Bluetooth não concedida
         }
     }
 
@@ -220,7 +184,7 @@ fun PatientDevices(
                 ) {
 
                     Text(
-                        text = "Dados recebidos nesta ligação",
+                        text = "Dados recebidos nesta sessão da aplicação",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = SyncoWatchColors.AzulPetroleo

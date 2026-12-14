@@ -17,6 +17,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.syncowatch.app.ble.SyncoWatchBleManager
 
 import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
@@ -26,9 +27,14 @@ import com.syncowatch.app.ui.theme.SyncoWatchTheme
 // NAVEGAÇÃO DO SEPARADOR MAIS
 // =====================================================
 
+
 @Composable
 fun PatientMore(
-    onTerminarSessao: () -> Unit = {}
+    onTerminarSessao: () -> Unit = {},
+    bleManager: SyncoWatchBleManager,
+    estadoRelogio: String,
+    numeroMedicoes: Int,
+    numeroEventos: Int
 ) {
 
     var ecraAtual by rememberSaveable {
@@ -60,14 +66,18 @@ fun PatientMore(
 
         // DISPOSITIVOS
 
+
         "Os meus dispositivos" -> {
             PatientDevices(
                 onVoltar = {
                     ecraAtual = "principal"
-                }
+                },
+                bleManager = bleManager,
+                estadoRelogio = estadoRelogio,
+                numeroMedicoes = numeroMedicoes,
+                numeroEventos = numeroEventos
             )
         }
-
         // PERFIL
 
         "O meu perfil" -> {
@@ -510,11 +520,14 @@ private fun PatientMorePlaceholder(
 // PREVIEW
 // =====================================================
 
+
 @Preview(showBackground = true)
 @Composable
 fun PatientMorePreview() {
-
     SyncoWatchTheme {
-        PatientMore()
+        PatientMoreHome(
+            onAbrir = {},
+            onTerminarSessao = {}
+        )
     }
 }

@@ -7,6 +7,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.syncowatch.app.ble.SyncoWatchBleManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,6 +47,43 @@ fun PatientNavigation(
         "✚",
         "☰"
     )
+
+    val context = LocalContext.current
+
+    var estadoRelogio by remember {
+        mutableStateOf("Sem ligação")
+    }
+
+    var numeroMedicoes by remember {
+        mutableIntStateOf(0)
+    }
+
+    var numeroEventos by remember {
+        mutableIntStateOf(0)
+    }
+
+    val bleManager = remember(context.applicationContext) {
+        SyncoWatchBleManager(
+            context = context.applicationContext,
+            onEstado = { estado ->
+                estadoRelogio = estado
+            },
+            onMedicao = {
+                numeroMedicoes++
+            },
+            onEvento = {
+                numeroEventos++
+            }
+        )
+    }
+
+// A ligação mantém-se entre os separadores.
+// É libertada quando a área do paciente é destruída.
+    DisposableEffect(bleManager) {
+        onDispose {
+            bleManager.desligar()
+        }
+    }
 
     Scaffold(
         containerColor = SyncoWatchColors.Fundo,
@@ -143,8 +182,16 @@ fun PatientNavigation(
 
                     key(reiniciarSeparador) {
 
+
                         PatientMore(
-                            onTerminarSessao = onTerminarSessao
+                            onTerminarSessao = {
+                                bleManager.desligar()
+                                onTerminarSessao()
+                            },
+                            bleManager = bleManager,
+                            estadoRelogio = estadoRelogio,
+                            numeroMedicoes = numeroMedicoes,
+                            numeroEventos = numeroEventos
                         )
                     }
                 }

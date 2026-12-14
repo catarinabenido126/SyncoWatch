@@ -626,6 +626,6 @@ class SyncoWatchBleManager(
 
         gatt?.close()
 
-        atualizarEstado("Relógio desligado")
+        atualizarEstado("Relógio desconectado")
     }
 }
