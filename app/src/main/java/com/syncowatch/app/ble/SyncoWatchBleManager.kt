@@ -18,8 +18,42 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 
+// =====================================================
+// DADOS INTERPRETADOS — BLE V2
+// =====================================================
+
+data class SyncoWatchMedicao(
+    val sequencia: Int,
+    val fcBpm: Int?,
+    val spo2: Int?,
+    val rmssdMs: Int?,
+    val sqi: Int?,
+    val postura: Int?,
+    val nivelAlerta: Int,
+    val sinalValido: Boolean,
+    val alteracaoFisiologica: Boolean,
+    val dorsalConectado: Boolean,
+    val timestampRelogioMs: Long,
+    val recebidoEm: Long
+)
+
+data class SyncoWatchEvento(
+    val sequencia: Int,
+    val tipo: Int,
+    val nivelAlerta: Int,
+    val fcBpm: Int?,
+    val spo2: Int?,
+    val postura: Int?,
+    val timestampRelogioMs: Long,
+    val recebidoEm: Long
+)
 
 // =====================================================
 // GESTOR BLE DO RELÓGIO SYNCOWATCH
@@ -29,7 +63,9 @@ class SyncoWatchBleManager(
     context: Context,
     private val onEstado: (String) -> Unit,
     private val onMedicao: (ByteArray) -> Unit,
-    private val onEvento: (ByteArray) -> Unit
+    private val onEvento: (ByteArray) -> Unit,
+    private val onMedicaoInterpretada: (SyncoWatchMedicao) -> Unit = {},
+    private val onEventoInterpretado: (SyncoWatchEvento) -> Unit = {}
 ) {
 
     private val appContext = context.applicationContext
@@ -46,17 +82,15 @@ class SyncoWatchBleManager(
 
     private var bluetoothGatt: BluetoothGatt? = null
     private var scanCallback: ScanCallback? = null
-
     private var aPesquisar = false
 
-    // Características que aguardam ativação
     private val filaNotificacoes =
         ArrayDeque<BluetoothGattCharacteristic>()
 
     private var aConfigurarNotificacao = false
 
     // =================================================
-    // IDENTIFICAÇÃO DO RELÓGIO
+    // UUIDS — DOCUMENTO BLE V2
     // =================================================
 
     companion object {
@@ -75,15 +109,117 @@ class SyncoWatchBleManager(
             "a7453937-5ae2-4495-9fa8-43375de8b2e9"
         )
 
+        private val UUID_HORA = UUID.fromString(
+            "8fa5bf2e-27f4-43ab-885a-51d9e29ad281"
+        )
+
         private val UUID_CCCD = UUID.fromString(
             "00002902-0000-1000-8000-00805f9b34fb"
         )
 
         private const val TEMPO_PESQUISA_MS = 15000L
+
+        // =============================================
+        // INTERPRETAR PACOTE DE MEDIÇÕES — 14 BYTES
+        // =============================================
+
+        fun interpretarMedicao(
+            dados: ByteArray
+        ): SyncoWatchMedicao? {
+
+            if (dados.size != 14) return null
+
+            val buffer = ByteBuffer
+                .wrap(dados)
+                .order(ByteOrder.LITTLE_ENDIAN)
+
+            val sequencia = buffer.short.toInt() and 0xFFFF
+            val fc = buffer.get().toInt() and 0xFF
+            val spo2 = buffer.get().toInt() and 0xFF
+            val rmssd = buffer.short.toInt() and 0xFFFF
+            val sqi = buffer.get().toInt() and 0xFF
+            val postura = buffer.get().toInt() and 0xFF
+            val nivel = buffer.get().toInt() and 0xFF
+            val flags = buffer.get().toInt() and 0xFF
+            val timestamp = buffer.int.toLong() and 0xFFFFFFFFL
+
+            return SyncoWatchMedicao(
+                sequencia = sequencia,
+                fcBpm = fc.takeUnless { it == 255 },
+                spo2 = spo2.takeUnless { it == 255 },
+                rmssdMs = rmssd.takeUnless { it == 65535 },
+                sqi = sqi.takeUnless { it == 255 },
+                postura = postura.takeUnless { it == 255 },
+                nivelAlerta = nivel,
+                sinalValido = flags and 0x01 != 0,
+                alteracaoFisiologica = flags and 0x02 != 0,
+                dorsalConectado = flags and 0x04 != 0,
+                timestampRelogioMs = timestamp,
+                recebidoEm = System.currentTimeMillis()
+            )
+        }
+
+        // =============================================
+        // INTERPRETAR PACOTE DE EVENTOS — 12 BYTES
+        // =============================================
+
+        fun interpretarEvento(
+            dados: ByteArray
+        ): SyncoWatchEvento? {
+
+            if (dados.size != 12) return null
+
+            val buffer = ByteBuffer
+                .wrap(dados)
+                .order(ByteOrder.LITTLE_ENDIAN)
+
+            val sequencia = buffer.short.toInt() and 0xFFFF
+            val tipo = buffer.get().toInt() and 0xFF
+            val nivel = buffer.get().toInt() and 0xFF
+            val fc = buffer.get().toInt() and 0xFF
+            val spo2 = buffer.get().toInt() and 0xFF
+            val postura = buffer.get().toInt() and 0xFF
+
+            buffer.get() // Byte reservado
+
+            val timestamp = buffer.int.toLong() and 0xFFFFFFFFL
+
+            return SyncoWatchEvento(
+                sequencia = sequencia,
+                tipo = tipo,
+                nivelAlerta = nivel,
+                fcBpm = fc.takeUnless { it == 255 },
+                spo2 = spo2.takeUnless { it == 255 },
+                postura = postura.takeUnless { it == 255 },
+                timestampRelogioMs = timestamp,
+                recebidoEm = System.currentTimeMillis()
+            )
+        }
+
+        fun descricaoEvento(tipo: Int): String {
+            return when (tipo) {
+                1 -> "Mudança do nível de alerta"
+                2 -> "Estou bem"
+                3 -> "Sinto-me mal"
+                5 -> "Queda"
+                else -> "Evento desconhecido"
+            }
+        }
+
+        fun descricaoPostura(postura: Int?): String {
+            return when (postura) {
+                0 -> "De pé"
+                1 -> "Sentado"
+                2 -> "Deitado"
+                3 -> "Inclinado"
+                null -> "Indisponível"
+                else -> "Postura desconhecida"
+            }
+        }
     }
 
     // =================================================
-    // ATUALIZAR O ESTADO NA INTERFACE
+    // ESTADO DA LIGAÇÃO
     // =================================================
 
     private fun atualizarEstado(estado: String) {
@@ -93,12 +229,14 @@ class SyncoWatchBleManager(
     }
 
     // =================================================
-    // VERIFICAR PERMISSÕES
+    // PERMISSÕES
     // =================================================
 
     fun temPermissoes(): Boolean {
 
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        return if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ) {
 
             appContext.checkSelfPermission(
                 Manifest.permission.BLUETOOTH_SCAN
@@ -116,7 +254,7 @@ class SyncoWatchBleManager(
     }
 
     // =================================================
-    // PROCURAR O RELÓGIO
+    // PESQUISA BLE
     // =================================================
 
     @SuppressLint("MissingPermission")
@@ -139,9 +277,7 @@ class SyncoWatchBleManager(
             return
         }
 
-        if (aPesquisar) {
-            return
-        }
+        if (aPesquisar) return
 
         val scanner = adapter.bluetoothLeScanner
 
@@ -159,6 +295,8 @@ class SyncoWatchBleManager(
                 result: ScanResult
             ) {
 
+                if (scanCallback !== this) return
+
                 val dispositivo = result.device
 
                 val nome = result.scanRecord?.deviceName
@@ -173,13 +311,14 @@ class SyncoWatchBleManager(
                     nome == NOME_RELOGIO ||
                     anunciaServico
                 ) {
-
                     pararPesquisa()
                     ligarDispositivo(dispositivo)
                 }
             }
 
             override fun onScanFailed(errorCode: Int) {
+
+                if (scanCallback !== this) return
 
                 pararPesquisa()
 
@@ -198,8 +337,10 @@ class SyncoWatchBleManager(
 
             handler.postDelayed({
 
-                if (aPesquisar && scanCallback === callback) {
-
+                if (
+                    aPesquisar &&
+                    scanCallback === callback
+                ) {
                     pararPesquisa()
 
                     atualizarEstado(
@@ -209,19 +350,19 @@ class SyncoWatchBleManager(
 
             }, TEMPO_PESQUISA_MS)
 
-        } catch (e: SecurityException) {
+        } catch (_: SecurityException) {
 
             aPesquisar = false
             scanCallback = null
-
             atualizarEstado("Permissão Bluetooth recusada")
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
 
             aPesquisar = false
             scanCallback = null
-
-            atualizarEstado("Não foi possível iniciar a pesquisa")
+            atualizarEstado(
+                "Não foi possível iniciar a pesquisa"
+            )
         }
     }
 
@@ -238,12 +379,10 @@ class SyncoWatchBleManager(
         aPesquisar = false
 
         try {
-
             bluetoothAdapter
                 ?.bluetoothLeScanner
                 ?.stopScan(callback)
-
-        } catch (_: SecurityException) {
+        } catch (_: Exception) {
         }
     }
 
@@ -266,8 +405,14 @@ class SyncoWatchBleManager(
         filaNotificacoes.clear()
         aConfigurarNotificacao = false
 
-        bluetoothGatt?.close()
+        val anterior = bluetoothGatt
         bluetoothGatt = null
+
+        try {
+            anterior?.disconnect()
+            anterior?.close()
+        } catch (_: Exception) {
+        }
 
         try {
 
@@ -278,14 +423,14 @@ class SyncoWatchBleManager(
                 BluetoothDevice.TRANSPORT_LE
             )
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
 
             atualizarEstado("Erro ao ligar ao relógio")
         }
     }
 
     // =================================================
-    // CALLBACK DA LIGAÇÃO GATT
+    // CALLBACK GATT
     // =================================================
 
     private val gattCallback = object : BluetoothGattCallback() {
@@ -297,16 +442,17 @@ class SyncoWatchBleManager(
             newState: Int
         ) {
 
+            if (bluetoothGatt !== gatt) {
+                gatt.close()
+                return
+            }
+
             if (status != BluetoothGatt.GATT_SUCCESS) {
 
                 atualizarEstado("Falha na ligação Bluetooth")
 
+                bluetoothGatt = null
                 gatt.close()
-
-                if (bluetoothGatt === gatt) {
-                    bluetoothGatt = null
-                }
-
                 return
             }
 
@@ -314,9 +460,12 @@ class SyncoWatchBleManager(
 
                 BluetoothProfile.STATE_CONNECTED -> {
 
-                    atualizarEstado("Relógio ligado. A configurar...")
+                    atualizarEstado(
+                        "Relógio ligado. A configurar..."
+                    )
 
-                    if (!temPermissoes() ||
+                    if (
+                        !temPermissoes() ||
                         !gatt.discoverServices()
                     ) {
                         atualizarEstado(
@@ -327,19 +476,16 @@ class SyncoWatchBleManager(
 
                 BluetoothProfile.STATE_DISCONNECTED -> {
 
-                    atualizarEstado("Relógio desligado")
+                    atualizarEstado("Relógio desconectado")
 
+                    bluetoothGatt = null
                     gatt.close()
-
-                    if (bluetoothGatt === gatt) {
-                        bluetoothGatt = null
-                    }
                 }
             }
         }
 
         // =============================================
-        // DESCOBRIR SERVIÇO E CARACTERÍSTICAS
+        // DESCOBRIR CARACTERÍSTICAS
         // =============================================
 
         override fun onServicesDiscovered(
@@ -347,23 +493,21 @@ class SyncoWatchBleManager(
             status: Int
         ) {
 
-            if (status != BluetoothGatt.GATT_SUCCESS) {
+            if (bluetoothGatt !== gatt) return
 
+            if (status != BluetoothGatt.GATT_SUCCESS) {
                 atualizarEstado(
                     "Erro ao identificar serviços BLE"
                 )
-
                 return
             }
 
             val servico = gatt.getService(UUID_SERVICO)
 
             if (servico == null) {
-
                 atualizarEstado(
                     "Serviço SyncoWatch não encontrado"
                 )
-
                 return
             }
 
@@ -373,12 +517,17 @@ class SyncoWatchBleManager(
             val eventos =
                 servico.getCharacteristic(UUID_EVENTOS)
 
-            if (medicoes == null || eventos == null) {
+            val hora =
+                servico.getCharacteristic(UUID_HORA)
 
+            if (
+                medicoes == null ||
+                eventos == null ||
+                hora == null
+            ) {
                 atualizarEstado(
-                    "Características BLE não encontradas"
+                    "Características BLE v2 não encontradas"
                 )
-
                 return
             }
 
@@ -393,7 +542,7 @@ class SyncoWatchBleManager(
         }
 
         // =============================================
-        // CONFIRMAR CONFIGURAÇÃO DE NOTIFICAÇÃO
+        // CONFIGURAÇÃO DAS NOTIFICAÇÕES
         // =============================================
 
         override fun onDescriptorWrite(
@@ -402,18 +551,15 @@ class SyncoWatchBleManager(
             status: Int
         ) {
 
-            if (descriptor.uuid != UUID_CCCD) {
-                return
-            }
+            if (bluetoothGatt !== gatt) return
+            if (descriptor.uuid != UUID_CCCD) return
 
             aConfigurarNotificacao = false
 
             if (status != BluetoothGatt.GATT_SUCCESS) {
-
                 atualizarEstado(
                     "Erro ao ativar notificações BLE"
                 )
-
                 return
             }
 
@@ -421,7 +567,31 @@ class SyncoWatchBleManager(
         }
 
         // =============================================
-        // RECEBER DADOS — ANDROID 13+
+        // CONFIRMAR ENVIO DA HORA
+        // =============================================
+
+        override fun onCharacteristicWrite(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic,
+            status: Int
+        ) {
+
+            if (bluetoothGatt !== gatt) return
+            if (characteristic.uuid != UUID_HORA) return
+
+            if (status == BluetoothGatt.GATT_SUCCESS) {
+                atualizarEstado(
+                    "SyncoWatch pronto a receber dados"
+                )
+            } else {
+                atualizarEstado(
+                    "Ligado, mas falhou o envio da hora"
+                )
+            }
+        }
+
+        // =============================================
+        // RECEÇÃO — ANDROID 13+
         // =============================================
 
         override fun onCharacteristicChanged(
@@ -430,6 +600,8 @@ class SyncoWatchBleManager(
             value: ByteArray
         ) {
 
+            if (bluetoothGatt !== gatt) return
+
             processarDados(
                 characteristic.uuid,
                 value
@@ -437,7 +609,7 @@ class SyncoWatchBleManager(
         }
 
         // =============================================
-        // RECEBER DADOS — ANDROID ANTERIOR
+        // RECEÇÃO — ANDROID ANTERIOR
         // =============================================
 
         @Suppress("DEPRECATION")
@@ -446,7 +618,12 @@ class SyncoWatchBleManager(
             characteristic: BluetoothGattCharacteristic
         ) {
 
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            if (
+                Build.VERSION.SDK_INT <
+                Build.VERSION_CODES.TIRAMISU
+            ) {
+
+                if (bluetoothGatt !== gatt) return
 
                 processarDados(
                     characteristic.uuid,
@@ -458,7 +635,7 @@ class SyncoWatchBleManager(
     }
 
     // =================================================
-    // ATIVAR NOTIFICAÇÕES, UMA DE CADA VEZ
+    // ATIVAR NOTIFICAÇÕES
     // =================================================
 
     @SuppressLint("MissingPermission")
@@ -466,14 +643,15 @@ class SyncoWatchBleManager(
         gatt: BluetoothGatt
     ) {
 
-        if (!temPermissoes() || aConfigurarNotificacao) {
-            return
-        }
+        if (
+            bluetoothGatt !== gatt ||
+            !temPermissoes() ||
+            aConfigurarNotificacao
+        ) return
 
+        // Depois das duas subscrições, enviar a hora
         if (filaNotificacoes.isEmpty()) {
-
-            atualizarEstado("SyncoWatch pronto a receber dados")
-
+            enviarHora(gatt)
             return
         }
 
@@ -491,11 +669,9 @@ class SyncoWatchBleManager(
                     BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
 
         if (!permiteNotify && !permiteIndicate) {
-
             atualizarEstado(
                 "Característica sem notificações BLE"
             )
-
             return
         }
 
@@ -503,11 +679,9 @@ class SyncoWatchBleManager(
             caracteristica.getDescriptor(UUID_CCCD)
 
         if (descriptor == null) {
-
             atualizarEstado(
                 "Descritor de notificações não encontrado"
             )
-
             return
         }
 
@@ -519,32 +693,33 @@ class SyncoWatchBleManager(
             )
 
             if (!ativado) {
-
                 atualizarEstado(
                     "Não foi possível ativar notificações"
                 )
-
                 return
             }
 
             val valor = if (permiteNotify) {
-
-                BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
-
+                BluetoothGattDescriptor
+                    .ENABLE_NOTIFICATION_VALUE
             } else {
-
-                BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                BluetoothGattDescriptor
+                    .ENABLE_INDICATION_VALUE
             }
 
             aConfigurarNotificacao = true
 
             val escritaIniciada =
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                if (
+                    Build.VERSION.SDK_INT >=
+                    Build.VERSION_CODES.TIRAMISU
+                ) {
 
                     gatt.writeDescriptor(
                         descriptor,
                         valor
-                    ) == android.bluetooth.BluetoothStatusCodes.SUCCESS
+                    ) == android.bluetooth
+                        .BluetoothStatusCodes.SUCCESS
 
                 } else {
 
@@ -556,7 +731,6 @@ class SyncoWatchBleManager(
                 }
 
             if (!escritaIniciada) {
-
                 aConfigurarNotificacao = false
 
                 atualizarEstado(
@@ -564,7 +738,7 @@ class SyncoWatchBleManager(
                 )
             }
 
-        } catch (e: Exception) {
+        } catch (_: Exception) {
 
             aConfigurarNotificacao = false
 
@@ -575,7 +749,116 @@ class SyncoWatchBleManager(
     }
 
     // =================================================
-    // IDENTIFICAR DADOS RECEBIDOS
+    // ENVIAR HORA AO RELÓGIO — HH:mm
+    // =================================================
+
+    @SuppressLint("MissingPermission")
+    private fun enviarHora(gatt: BluetoothGatt) {
+
+        if (
+            bluetoothGatt !== gatt ||
+            !temPermissoes()
+        ) return
+
+        val servico = gatt.getService(UUID_SERVICO)
+
+        val caracteristica =
+            servico?.getCharacteristic(UUID_HORA)
+
+        if (caracteristica == null) {
+            atualizarEstado(
+                "Característica da hora não encontrada"
+            )
+            return
+        }
+
+        val propriedades = caracteristica.properties
+
+        val permiteWrite =
+            propriedades and
+                    BluetoothGattCharacteristic.PROPERTY_WRITE != 0
+
+        val permiteWriteSemResposta =
+            propriedades and
+                    BluetoothGattCharacteristic
+                        .PROPERTY_WRITE_NO_RESPONSE != 0
+
+        if (
+            !permiteWrite &&
+            !permiteWriteSemResposta
+        ) {
+            atualizarEstado(
+                "Característica da hora sem permissão de escrita"
+            )
+            return
+        }
+
+        val formato = SimpleDateFormat(
+            "HH:mm",
+            Locale.ROOT
+        )
+
+        val horaAtual = formato.format(Date())
+
+        val dadosHora =
+            horaAtual.toByteArray(Charsets.UTF_8)
+
+        val tipoEscrita = if (permiteWrite) {
+            BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+        } else {
+            BluetoothGattCharacteristic
+                .WRITE_TYPE_NO_RESPONSE
+        }
+
+        try {
+
+            val enviada =
+                if (
+                    Build.VERSION.SDK_INT >=
+                    Build.VERSION_CODES.TIRAMISU
+                ) {
+
+                    gatt.writeCharacteristic(
+                        caracteristica,
+                        dadosHora,
+                        tipoEscrita
+                    ) == android.bluetooth
+                        .BluetoothStatusCodes.SUCCESS
+
+                } else {
+
+                    @Suppress("DEPRECATION")
+                    caracteristica.writeType = tipoEscrita
+
+                    @Suppress("DEPRECATION")
+                    caracteristica.value = dadosHora
+
+                    @Suppress("DEPRECATION")
+                    gatt.writeCharacteristic(caracteristica)
+                }
+
+            if (!enviada) {
+                atualizarEstado(
+                    "Ligado, mas não foi possível enviar a hora"
+                )
+            } else if (!permiteWrite) {
+                // Escrita sem resposta: não há confirmação
+                // de receção pelo relógio.
+                atualizarEstado(
+                    "SyncoWatch ligado. Hora enviada sem confirmação"
+                )
+            }
+
+        } catch (_: Exception) {
+
+            atualizarEstado(
+                "Erro ao enviar a hora ao relógio"
+            )
+        }
+    }
+
+    // =================================================
+    // PROCESSAR PACOTES RECEBIDOS
     // =================================================
 
     private fun processarDados(
@@ -587,22 +870,42 @@ class SyncoWatchBleManager(
 
             UUID_MEDICOES -> {
 
+                val medicao = interpretarMedicao(dados)
+
+                if (medicao == null) {
+                    atualizarEstado(
+                        "Pacote de medição inválido: ${dados.size} bytes"
+                    )
+                    return
+                }
+
                 handler.post {
                     onMedicao(dados.copyOf())
+                    onMedicaoInterpretada(medicao)
                 }
             }
 
             UUID_EVENTOS -> {
 
+                val evento = interpretarEvento(dados)
+
+                if (evento == null) {
+                    atualizarEstado(
+                        "Pacote de evento inválido: ${dados.size} bytes"
+                    )
+                    return
+                }
+
                 handler.post {
                     onEvento(dados.copyOf())
+                    onEventoInterpretado(evento)
                 }
             }
         }
     }
 
     // =================================================
-    // DESLIGAR O RELÓGIO
+    // DESLIGAR
     // =================================================
 
     @SuppressLint("MissingPermission")
@@ -617,14 +920,16 @@ class SyncoWatchBleManager(
         bluetoothGatt = null
 
         if (temPermissoes()) {
-
             try {
                 gatt?.disconnect()
             } catch (_: Exception) {
             }
         }
 
-        gatt?.close()
+        try {
+            gatt?.close()
+        } catch (_: Exception) {
+        }
 
         atualizarEstado("Relógio desconectado")
     }

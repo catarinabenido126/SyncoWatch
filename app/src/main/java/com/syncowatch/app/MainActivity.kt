@@ -107,6 +107,9 @@ class MainActivity : ComponentActivity() {
                             onPaciente = {
                                 ecraAtual = "dashboard_paciente"
                             },
+                            onPrimeiroAcessoPaciente = {
+                                ecraAtual = "primeiro_acesso_paciente"
+                            },
 
                             onCuidador = {
                                 ecraAtual = "dashboard_cuidador"
@@ -115,13 +118,27 @@ class MainActivity : ComponentActivity() {
                             onPrimeiroAcessoCuidador = {
                                 ecraAtual = "primeiro_acesso_cuidador"
                             },
+                            onVoltar = {
+                                ecraAtual = "login"
+                            }
+                        )
+                    }
+                    "primeiro_acesso_paciente" -> {
+
+                        ChangePasswordScreen(
+                            primeiroAcesso = true,
+
+                            onGuardar = { _ ->
+                                // Apenas demonstração.
+                                // A password ainda não é guardada.
+                                ecraAtual = "login"
+                            },
 
                             onVoltar = {
                                 ecraAtual = "login"
                             }
                         )
                     }
-
                     // PRIMEIRO ACESSO DO CUIDADOR
 
                     "primeiro_acesso_cuidador" -> {
@@ -176,12 +193,15 @@ class MainActivity : ComponentActivity() {
 }
 
 
+// =====================================================
 // SELEÇÃO DO PERFIL — APENAS PARA DESENVOLVIMENTO
+// =====================================================
 
 @Composable
 private fun SelecaoPerfilDemo(
     onPaciente: () -> Unit,
     onCuidador: () -> Unit,
+    onPrimeiroAcessoPaciente: () -> Unit,
     onPrimeiroAcessoCuidador: () -> Unit,
     onVoltar: () -> Unit
 ) {
@@ -218,9 +238,11 @@ private fun SelecaoPerfilDemo(
             color = SyncoWatchColors.TextoSecundario
         )
 
-        Spacer(Modifier.height(35.dp))
+        Spacer(Modifier.height(30.dp))
 
-        // PACIENTE
+        // =============================================
+        // ENTRAR COMO PACIENTE
+        // =============================================
 
         Button(
             onClick = onPaciente,
@@ -232,7 +254,6 @@ private fun SelecaoPerfilDemo(
                 containerColor = SyncoWatchColors.AzulPetroleo
             )
         ) {
-
             Text(
                 text = "Entrar como paciente",
                 fontSize = 16.sp,
@@ -242,19 +263,20 @@ private fun SelecaoPerfilDemo(
 
         Spacer(Modifier.height(16.dp))
 
-        // CUIDADOR COM CONTA EXISTENTE
+        // =============================================
+        // ENTRAR COMO CUIDADOR
+        // =============================================
 
         Button(
             onClick = onCuidador,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(56.dp),
-            shape =  RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = SyncoWatchColors.Turquesa
             )
         ) {
-
             Text(
                 text = "Entrar como cuidador",
                 fontSize = 16.sp,
@@ -264,7 +286,29 @@ private fun SelecaoPerfilDemo(
 
         Spacer(Modifier.height(16.dp))
 
+        // =============================================
+        // PRIMEIRO ACESSO DO PACIENTE
+        // =============================================
+
+        OutlinedButton(
+            onClick = onPrimeiroAcessoPaciente,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Text(
+                text = "Testar primeiro acesso do paciente",
+                fontSize = 15.sp,
+                color = SyncoWatchColors.AzulPetroleo
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // =============================================
         // PRIMEIRO ACESSO DO CUIDADOR
+        // =============================================
 
         OutlinedButton(
             onClick = onPrimeiroAcessoCuidador,
@@ -273,9 +317,8 @@ private fun SelecaoPerfilDemo(
                 .height(56.dp),
             shape = RoundedCornerShape(16.dp)
         ) {
-
             Text(
-                text = "Testar primeiro acesso",
+                text = "Testar primeiro acesso do cuidador",
                 fontSize = 15.sp,
                 color = SyncoWatchColors.AzulPetroleo
             )
@@ -283,12 +326,13 @@ private fun SelecaoPerfilDemo(
 
         Spacer(Modifier.height(25.dp))
 
-        // VOLTAR
+        // =============================================
+        // VOLTAR AO LOGIN
+        // =============================================
 
         TextButton(
             onClick = onVoltar
         ) {
-
             Text(
                 text = "‹ Voltar ao login",
                 color = SyncoWatchColors.AzulPetroleo
@@ -296,3 +340,5 @@ private fun SelecaoPerfilDemo(
         }
     }
 }
+
+

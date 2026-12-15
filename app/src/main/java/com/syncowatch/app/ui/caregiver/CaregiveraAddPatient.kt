@@ -138,9 +138,10 @@ fun CaregiverAddPatient(
         ) {
 
             Text(
-                text = "O código é fornecido pelo paciente " +
-                        "e permite solicitar acesso aos seus dados " +
-                        "através da sua conta atual.",
+                text = "Introduza o código temporário fornecido " +
+                        "pelo paciente. Após a validação, ficará " +
+                        "associado ao paciente e passará a ser " +
+                        "o seu contacto de emergência.",
                 modifier = Modifier.padding(16.dp),
                 fontSize = 13.sp,
                 lineHeight = 20.sp,

@@ -1,3 +1,4 @@
+
 package com.syncowatch.app.ui.patient
 
 import androidx.compose.foundation.background
@@ -18,11 +19,13 @@ import com.syncowatch.app.ui.SyncoWatchColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private data class SymptomEntry(
     val id: Long,
     val symptoms: String,
-    val intensity: String,
+    val intensity: Int,
+    val activity: String,
     val notes: String,
     val date: String
 )
@@ -46,7 +49,7 @@ fun PatientSymptomDiary(
             onVoltar = {
                 mostrarFormulario = false
             },
-            onGuardar = { sintomas, intensidade, observacoes ->
+            onGuardar = { sintomas, intensidade, atividade, observacoes ->
 
                 val agora = System.currentTimeMillis()
 
@@ -61,6 +64,7 @@ fun PatientSymptomDiary(
                         id = agora,
                         symptoms = sintomas,
                         intensity = intensidade,
+                        activity = atividade,
                         notes = observacoes,
                         date = formato.format(Date(agora))
                     )
@@ -190,7 +194,6 @@ fun PatientSymptomDiary(
     }
 }
 
-
 // =====================================================
 // FORMULÁRIO
 // =====================================================
@@ -198,7 +201,7 @@ fun PatientSymptomDiary(
 @Composable
 private fun SymptomForm(
     onVoltar: () -> Unit,
-    onGuardar: (String, String, String) -> Unit
+    onGuardar: (String, Int, String, String) -> Unit
 ) {
 
     val sintomasDisponiveis = listOf(
@@ -218,7 +221,11 @@ private fun SymptomForm(
     }
 
     var intensidade by rememberSaveable {
-        mutableStateOf("Ligeira")
+        mutableFloatStateOf(5f)
+    }
+
+    var atividade by rememberSaveable {
+        mutableStateOf("")
     }
 
     var observacoes by rememberSaveable {
@@ -261,6 +268,8 @@ private fun SymptomForm(
 
         Spacer(Modifier.height(22.dp))
 
+        // SINTOMAS
+
         Text(
             text = "Sintomas",
             fontSize = 18.sp,
@@ -299,6 +308,8 @@ private fun SymptomForm(
 
         Spacer(Modifier.height(20.dp))
 
+        // INTENSIDADE
+
         Text(
             text = "Intensidade",
             fontSize = 18.sp,
@@ -306,37 +317,81 @@ private fun SymptomForm(
             color = SyncoWatchColors.AzulPetroleo
         )
 
-        Spacer(Modifier.height(10.dp))
-
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-
-            listOf(
-                "Ligeira",
-                "Moderada",
-                "Intensa"
-            ).forEach { opcao ->
-
-                FilterChip(
-                    selected = intensidade == opcao,
-                    onClick = {
-                        intensidade = opcao
-                    },
-                    label = {
-                        Text(
-                            text = opcao,
-                            fontSize = 12.sp
-                        )
-                    }
-                )
-            }
-        }
-
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "Observações (opcional)",
+            text = "${intensidade.roundToInt()} / 10",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Bold,
+            color = SyncoWatchColors.Turquesa
+        )
+
+        Spacer(Modifier.height(6.dp))
+
+        Slider(
+            value = intensidade,
+            onValueChange = {
+                intensidade = it.roundToInt().toFloat()
+            },
+            valueRange = 1f..10f,
+            steps = 8,
+            colors = SliderDefaults.colors(
+                thumbColor = SyncoWatchColors.AzulPetroleo,
+                activeTrackColor = SyncoWatchColors.Turquesa
+            )
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "1 - Muito ligeira",
+                fontSize = 12.sp,
+                color = SyncoWatchColors.TextoSecundario
+            )
+
+            Text(
+                text = "10 - Muito intensa",
+                fontSize = 12.sp,
+                color = SyncoWatchColors.TextoSecundario
+            )
+        }
+
+        Spacer(Modifier.height(24.dp))
+
+        // ATIVIDADE
+
+        Text(
+            text = "Atividade",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = SyncoWatchColors.AzulPetroleo
+        )
+
+        Spacer(Modifier.height(10.dp))
+
+        OutlinedTextField(
+            value = atividade,
+            onValueChange = {
+                atividade = it
+            },
+            modifier = Modifier.fillMaxWidth(),
+            placeholder = {
+                Text(
+                    text = "Ex.: A caminhar, em repouso..."
+                )
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(14.dp)
+        )
+
+        Spacer(Modifier.height(24.dp))
+
+        // OBSERVAÇÕES
+
+        Text(
+            text = "Observações",
             fontSize = 18.sp,
             fontWeight = FontWeight.Bold,
             color = SyncoWatchColors.AzulPetroleo
@@ -368,7 +423,8 @@ private fun SymptomForm(
 
                 onGuardar(
                     sintomasSelecionados.joinToString(", "),
-                    intensidade,
+                    intensidade.roundToInt(),
+                    atividade.trim(),
                     observacoes.trim()
                 )
             },
@@ -385,7 +441,6 @@ private fun SymptomForm(
         Spacer(Modifier.height(35.dp))
     }
 }
-
 
 // =====================================================
 // CARTÃO DE REGISTO
@@ -430,10 +485,21 @@ private fun SymptomCard(
             Spacer(Modifier.height(8.dp))
 
             Text(
-                text = "Intensidade: ${registo.intensity}",
+                text = "Intensidade: ${registo.intensity}/10",
                 fontSize = 13.sp,
                 color = SyncoWatchColors.TextoPrincipal
             )
+
+            if (registo.activity.isNotBlank()) {
+
+                Spacer(Modifier.height(10.dp))
+
+                Text(
+                    text = "Atividade: ${registo.activity}",
+                    fontSize = 13.sp,
+                    color = SyncoWatchColors.TextoPrincipal
+                )
+            }
 
             if (registo.notes.isNotBlank()) {
 
