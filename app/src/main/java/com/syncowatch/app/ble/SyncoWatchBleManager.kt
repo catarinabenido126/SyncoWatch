@@ -201,6 +201,7 @@ class SyncoWatchBleManager(
                 1 -> "Mudança do nível de alerta"
                 2 -> "Estou bem"
                 3 -> "Sinto-me mal"
+                4 -> "Alerta terminado automaticamente"
                 5 -> "Queda"
                 else -> "Evento desconhecido"
             }

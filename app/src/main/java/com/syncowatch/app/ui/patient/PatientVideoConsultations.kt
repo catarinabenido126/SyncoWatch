@@ -1,4 +1,10 @@
+
 package com.syncowatch.app.ui.patient
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -8,6 +14,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -16,6 +23,28 @@ import androidx.compose.ui.unit.sp
 import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
 
+// =====================================================
+// MODELO DE VIDEOCONSULTA
+// =====================================================
+
+enum class VideoConsultationStatus(val texto: String) {
+    AGENDADA("Agendada"),
+    REALIZADA("Realizada"),
+    CANCELADA("Cancelada")
+}
+
+data class VideoConsultation(
+    val id: Long,
+    val data: String,
+    val hora: String,
+    val duracaoMinutos: Int,
+    val medico: String,
+    val especialidade: String,
+    val motivo: String,
+    val estado: VideoConsultationStatus,
+    val entradaAutorizada: Boolean = false,
+    val linkMeet: String? = null
+)
 
 // =====================================================
 // ECRÃ — VIDEOCONSULTAS
@@ -23,13 +52,20 @@ import com.syncowatch.app.ui.theme.SyncoWatchTheme
 
 @Composable
 fun PatientVideoConsultations(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    videoconsultas: List<VideoConsultation> = emptyList(),
+    emCarregamento: Boolean = false,
+    mensagemErro: String? = null,
+    onAtualizar: (() -> Unit)? = null
 ) {
 
-    // Utiliza os mesmos dados da página Agendamentos.
-    val videoconsultas = consultasDemonstracao.filter {
-        it.modalidade == "Videoconsulta" && !it.concluida
-    }
+    val consultasOrdenadas = videoconsultas.sortedWith(
+        compareBy(
+            { it.estado != VideoConsultationStatus.AGENDADA },
+            { it.data },
+            { it.hora }
+        )
+    )
 
     Column(
         modifier = Modifier
@@ -37,7 +73,9 @@ fun PatientVideoConsultations(
             .background(SyncoWatchColors.Fundo)
     ) {
 
+        // =============================================
         // CABEÇALHO
+        // =============================================
 
         TextButton(
             onClick = onVoltar,
@@ -63,7 +101,7 @@ fun PatientVideoConsultations(
         Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "Aceda às suas consultas online agendadas.",
+            text = "Consulte as suas consultas online e aceda à reunião quando o médico autorizar.",
             fontSize = 14.sp,
             color = SyncoWatchColors.TextoSecundario,
             modifier = Modifier.padding(horizontal = 20.dp)
@@ -71,89 +109,126 @@ fun PatientVideoConsultations(
 
         Spacer(Modifier.height(20.dp))
 
-        // AVISO DE DEMONSTRAÇÃO
+        // =============================================
+        // ATUALIZAÇÃO DO ESTADO
+        // =============================================
 
-        Surface(
-            color = SyncoWatchColors.AzulClaro,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            shape = RoundedCornerShape(12.dp)
-        ) {
+        if (onAtualizar != null) {
 
-            Text(
-                text = "DEMONSTRAÇÃO — As videoconsultas apresentadas são fictícias.",
-                modifier = Modifier.padding(12.dp),
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
-                color = SyncoWatchColors.AzulPetroleo
-            )
+            TextButton(
+                onClick = onAtualizar,
+                enabled = !emCarregamento,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Text(
+                    text = "Atualizar estado das consultas",
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+            }
         }
 
-        Spacer(Modifier.height(24.dp))
+        // =============================================
+        // LISTA DE VIDEOCONSULTAS
+        // =============================================
 
-        if (videoconsultas.isEmpty()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 20.dp,
+                end = 20.dp,
+                bottom = 30.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
 
-            // SEM VIDEOCONSULTAS AGENDADAS
+            if (emCarregamento) {
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = SyncoWatchColors.Branco
-                )
-            ) {
+                item {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            strokeWidth = 2.dp,
+                            color = SyncoWatchColors.AzulPetroleo
+                        )
 
-                Column(
-                    modifier = Modifier.padding(22.dp)
-                ) {
-
-                    Text(
-                        text = "Sem videoconsultas agendadas",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = SyncoWatchColors.AzulPetroleo
-                    )
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        text = "Quando existir uma consulta online agendada, poderá encontrá-la nesta página.",
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
-                        color = SyncoWatchColors.TextoSecundario
-                    )
+                        Text(
+                            text = "A carregar videoconsultas...",
+                            color = SyncoWatchColors.TextoSecundario
+                        )
+                    }
                 }
             }
 
-        } else {
+            if (!mensagemErro.isNullOrBlank()) {
 
-            // LISTA DE VIDEOCONSULTAS
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = mensagemErro,
+                            modifier = Modifier.padding(14.dp),
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    bottom = 30.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+            if (
+                consultasOrdenadas.isEmpty() &&
+                !emCarregamento &&
+                mensagemErro.isNullOrBlank()
             ) {
 
-                items(
-                    items = videoconsultas,
-                    key = { it.id }
-                ) { consulta ->
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = SyncoWatchColors.Branco
+                        )
+                    ) {
 
-                    VideoConsultationCard(consulta)
+                        Column(
+                            modifier = Modifier.padding(22.dp)
+                        ) {
+
+                            Text(
+                                text = "Sem videoconsultas disponíveis",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = SyncoWatchColors.AzulPetroleo
+                            )
+
+                            Spacer(Modifier.height(8.dp))
+
+                            Text(
+                                text = "Quando o médico agendar uma videoconsulta, poderá consultar os seus dados nesta página.",
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                color = SyncoWatchColors.TextoSecundario
+                            )
+                        }
+                    }
                 }
+            }
+
+            items(
+                items = consultasOrdenadas,
+                key = { it.id }
+            ) { consulta ->
+
+                VideoConsultationCard(
+                    consulta = consulta
+                )
             }
         }
     }
 }
-
 
 // =====================================================
 // CARTÃO DE VIDEOCONSULTA
@@ -161,8 +236,17 @@ fun PatientVideoConsultations(
 
 @Composable
 private fun VideoConsultationCard(
-    consulta: Appointment
+    consulta: VideoConsultation
 ) {
+
+    val context = LocalContext.current
+
+    val linkValido = validarLinkMeet(consulta.linkMeet)
+
+    val podeAceder =
+        consulta.estado == VideoConsultationStatus.AGENDADA &&
+                consulta.entradaAutorizada &&
+                linkValido
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -179,14 +263,18 @@ private fun VideoConsultationCard(
             modifier = Modifier.padding(20.dp)
         ) {
 
+            // TIPO DE CONSULTA
+
             Text(
-                text = "VIDEOCONSULTA AGENDADA",
+                text = "VIDEOCONSULTA",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
                 color = SyncoWatchColors.Turquesa
             )
 
             Spacer(Modifier.height(12.dp))
+
+            // DATA E HORA
 
             Text(
                 text = "${consulta.data}  •  ${consulta.hora}",
@@ -195,7 +283,17 @@ private fun VideoConsultationCard(
                 color = SyncoWatchColors.AzulPetroleo
             )
 
+            Spacer(Modifier.height(10.dp))
+
+            Text(
+                text = "Duração prevista: ${consulta.duracaoMinutos} minutos",
+                fontSize = 13.sp,
+                color = SyncoWatchColors.TextoSecundario
+            )
+
             Spacer(Modifier.height(12.dp))
+
+            // MÉDICO
 
             Text(
                 text = consulta.medico,
@@ -212,42 +310,121 @@ private fun VideoConsultationCard(
                 color = SyncoWatchColors.TextoSecundario
             )
 
+            Spacer(Modifier.height(14.dp))
+
+            // MOTIVO
+
+            Text(
+                text = "Motivo da consulta",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = SyncoWatchColors.AzulPetroleo
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = consulta.motivo,
+                fontSize = 13.sp,
+                lineHeight = 20.sp,
+                color = SyncoWatchColors.TextoSecundario
+            )
+
             Spacer(Modifier.height(16.dp))
 
             HorizontalDivider()
 
             Spacer(Modifier.height(16.dp))
 
+            // ESTADO
+
             Text(
-                text = "Estado: Agendada",
+                text = "Estado: ${consulta.estado.texto}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = SyncoWatchColors.VerdeSucesso
+                color = if (
+                    consulta.estado == VideoConsultationStatus.AGENDADA
+                ) {
+                    SyncoWatchColors.VerdeSucesso
+                } else {
+                    SyncoWatchColors.TextoSecundario
+                }
             )
 
             Spacer(Modifier.height(14.dp))
 
-            // BOTÃO DE ACESSO
+            // =============================================
+            // BOTÃO DE ACESSO AO GOOGLE MEET
+            // =============================================
 
             Button(
-                onClick = {},
-                enabled = false,
+                onClick = {
+                    val link = consulta.linkMeet
+
+                    if (podeAceder && link != null) {
+
+                        try {
+                            val intent = Intent(
+                                Intent.ACTION_VIEW,
+                                Uri.parse(link.trim())
+                            )
+
+                            context.startActivity(intent)
+
+                        } catch (_: ActivityNotFoundException) {
+
+                            Toast.makeText(
+                                context,
+                                "Não existe uma aplicação para abrir a videoconsulta.",
+                                Toast.LENGTH_LONG
+                            ).show()
+
+                        } catch (_: Exception) {
+
+                            Toast.makeText(
+                                context,
+                                "Não foi possível abrir a videoconsulta.",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                },
+                enabled = podeAceder,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SyncoWatchColors.AzulPetroleo
                 )
             ) {
-
-                Text(
-                    text = "Entrar na videoconsulta"
-                )
+                Text("Aceder à videoconsulta")
             }
 
             Spacer(Modifier.height(10.dp))
 
+            // =============================================
+            // INFORMAÇÃO SOBRE A AUTORIZAÇÃO
+            // =============================================
+
+            val mensagemAcesso = when {
+
+                consulta.estado == VideoConsultationStatus.CANCELADA ->
+                    "Esta videoconsulta foi cancelada. O acesso está indisponível."
+
+                consulta.estado == VideoConsultationStatus.REALIZADA ->
+                    "Esta videoconsulta já foi realizada."
+
+                !consulta.entradaAutorizada ->
+                    "Aguarde que o médico disponibilize o acesso à videoconsulta."
+
+                !linkValido ->
+                    "O link da videoconsulta ainda não está disponível ou é inválido."
+
+                else ->
+                    "Acesso disponibilizado pelo médico. A entrada na reunião está sujeita à admissão no Google Meet."
+            }
+
             Text(
-                text = "O acesso à chamada ficará disponível quando o serviço de videoconsultas estiver integrado.",
+                text = mensagemAcesso,
                 fontSize = 12.sp,
                 lineHeight = 18.sp,
                 color = SyncoWatchColors.TextoSecundario
@@ -256,9 +433,31 @@ private fun VideoConsultationCard(
     }
 }
 
+// =====================================================
+// VALIDAÇÃO BÁSICA DO LINK GOOGLE MEET
+// =====================================================
+
+private fun validarLinkMeet(link: String?): Boolean {
+
+    if (link.isNullOrBlank()) return false
+
+    return try {
+
+        val uri = Uri.parse(link.trim())
+
+        uri.scheme.equals("https", ignoreCase = true) &&
+                uri.host.equals(
+                    "meet.google.com",
+                    ignoreCase = true
+                )
+
+    } catch (_: Exception) {
+        false
+    }
+}
 
 // =====================================================
-// PREVIEW
+// PREVIEW — DADOS EXCLUSIVAMENTE ILUSTRATIVOS
 // =====================================================
 
 @Preview(showBackground = true)
@@ -266,6 +465,23 @@ private fun VideoConsultationCard(
 fun PatientVideoConsultationsPreview() {
 
     SyncoWatchTheme {
-        PatientVideoConsultations(onVoltar = {})
+
+        PatientVideoConsultations(
+            onVoltar = {},
+            videoconsultas = listOf(
+                VideoConsultation(
+                    id = 1,
+                    data = "15/12/2026",
+                    hora = "14:30",
+                    duracaoMinutos = 30,
+                    medico = "Dr. Exemplo",
+                    especialidade = "Medicina Geral",
+                    motivo = "Consulta de acompanhamento",
+                    estado = VideoConsultationStatus.AGENDADA,
+                    entradaAutorizada = false,
+                    linkMeet = null
+                )
+            )
+        )
     }
 }

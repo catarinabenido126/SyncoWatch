@@ -36,6 +36,7 @@ enum class PatientAlertResponse(val texto: String) {
     PRECISO_DE_AJUDA("Preciso de ajuda")
 }
 
+
 data class PatientAlert(
     val id: Long,
     val tipo: PatientAlertType,
@@ -46,7 +47,8 @@ data class PatientAlert(
     val respostaPaciente: PatientAlertResponse? = null,
     val notificadoEm: String? = null,
     // Preencher apenas quando a localização estiver disponível e autorizada.
-    val localizacaoAutorizada: String? = null
+    val localizacaoAutorizada: String? = null,
+    val motivoResolucao: String? = null
 )
 
 private enum class AlertFilter(val texto: String) {
@@ -286,6 +288,15 @@ private fun AlertCard(
                 alerta.respostaPaciente?.let {
                     Text("Resposta registada — ${it.texto}", fontSize = 13.sp)
                 }
+
+                alerta.motivoResolucao?.let {
+                    Text(
+                        text = "Motivo da resolução — $it",
+                        fontSize = 13.sp,
+                        color = SyncoWatchColors.TextoSecundario
+                    )
+                }
+
                 alerta.notificadoEm?.let {
                     Text("Envio de notificação registado em $it", fontSize = 13.sp)
                 }
@@ -349,6 +360,7 @@ fun PatientAlertsPreview() {
             temCuidadorAtivo = false,
             alertaInicialId = 1,
             onResponder = { _, _ -> }
+
         )
     }
 }

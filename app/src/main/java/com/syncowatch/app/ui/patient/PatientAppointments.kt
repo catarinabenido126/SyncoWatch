@@ -1,5 +1,6 @@
 package com.syncowatch.app.ui.patient
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -10,555 +11,341 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
 
-
-// =====================================================
-// MODELO DE AGENDAMENTO
-// =====================================================
-
-// internal permite utilizar o modelo noutros ficheiros
-// do mesmo módulo, como PatientVideoConsultations.kt.
-
-internal data class Appointment(
-    val id: Int,
+// VideoConsultationStatus é partilhado com PatientVideoConsultations.kt.
+data class Appointment(
+    val id: Long,
     val data: String,
     val hora: String,
     val medico: String,
     val especialidade: String,
     val modalidade: String,
     val local: String,
-    val concluida: Boolean
-)
+    val estado: VideoConsultationStatus,
+    val duracaoMinutos: Int? = null,
+    val motivo: String? = null,
+    val entradaAutorizada: Boolean = false
+) {
+    internal val eVideoconsulta: Boolean
+        get() = when (modalidade.trim().lowercase()) {
+            "video", "videoconsulta", "videochamada" -> true
+            else -> false
+        }
 
+    internal val modalidadeApresentada: String
+        get() = when {
+            eVideoconsulta -> "Videoconsulta"
+            modalidade.equals("presencial", ignoreCase = true) -> "Presencial"
+            else -> modalidade
+        }
+}
 
-// =====================================================
-// DADOS PARTILHADOS DE DEMONSTRAÇÃO
-// =====================================================
+private enum class AppointmentFilter(val texto: String) {
+    TODOS("Todos"),
+    PROXIMOS("Próximos"),
+    ANTERIORES("Anteriores")
+}
 
-internal val consultasDemonstracao = listOf(
-
-    Appointment(
-        id = 1,
-        data = "20/11/2026",
-        hora = "10:30",
-        medico = "Médico responsável",
-        especialidade = "Cardiologia",
-        modalidade = "Videoconsulta",
-        local = "Online",
-        concluida = false
-    ),
-
-    Appointment(
-        id = 2,
-        data = "04/12/2026",
-        hora = "15:00",
-        medico = "Médico responsável",
-        especialidade = "Cardiologia",
-        modalidade = "Presencial",
-        local = "Unidade de saúde",
-        concluida = false
-    ),
-
-    Appointment(
-        id = 3,
-        data = "28/10/2026",
-        hora = "11:00",
-        medico = "Médico responsável",
-        especialidade = "Cardiologia",
-        modalidade = "Presencial",
-        local = "Unidade de saúde",
-        concluida = true
-    )
-)
-
-
-// =====================================================
-// ECRÃ PRINCIPAL — AGENDAMENTOS
-// =====================================================
+@Composable
+fun PatientAppointments(onVoltar: () -> Unit) {
+    PatientAppointments(onVoltar = onVoltar, consultas = emptyList())
+}
 
 @Composable
 fun PatientAppointments(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    consultas: List<Appointment>,
+    emCarregamento: Boolean = false,
+    mensagemErro: String? = null,
+    onTentarNovamente: (() -> Unit)? = null,
+    onAbrirVideoconsulta: ((Long) -> Unit)? = null
 ) {
+    var filtro by rememberSaveable { mutableStateOf(AppointmentFilter.TODOS) }
+    var consultaSelecionadaId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val consultaSelecionada = consultas.find { it.id == consultaSelecionadaId }
 
-    var filtroAtual by rememberSaveable {
-        mutableIntStateOf(0)
-    }
-
-    var consultaSelecionadaId by rememberSaveable {
-        mutableIntStateOf(-1)
-    }
-
-    val consultaSelecionada = consultasDemonstracao.find {
-        it.id == consultaSelecionadaId
-    }
+    BackHandler(enabled = consultaSelecionada != null) { consultaSelecionadaId = null }
 
     if (consultaSelecionada != null) {
-
         AppointmentDetails(
             consulta = consultaSelecionada,
-            onVoltar = {
-                consultaSelecionadaId = -1
-            }
+            onVoltar = { consultaSelecionadaId = null },
+            onAbrirVideoconsulta = onAbrirVideoconsulta
         )
+        return
+    }
 
-    } else {
-
-        val consultasFiltradas = consultasDemonstracao.filter {
-
-            when (filtroAtual) {
-                1 -> !it.concluida
-                2 -> it.concluida
-                else -> true
-            }
+    val consultasFiltradas = when (filtro) {
+        AppointmentFilter.TODOS -> consultas
+        AppointmentFilter.PROXIMOS -> consultas.filter {
+            it.estado == VideoConsultationStatus.AGENDADA
         }
+        AppointmentFilter.ANTERIORES -> consultas.filter {
+            it.estado == VideoConsultationStatus.REALIZADA ||
+                    it.estado == VideoConsultationStatus.CANCELADA
+        }
+    }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(SyncoWatchColors.Fundo)
-        ) {
-
-            // CABEÇALHO
-
-            TextButton(
-                onClick = onVoltar,
-                modifier = Modifier.padding(
-                    start = 12.dp,
-                    top = 12.dp
-                )
-            ) {
-                Text(
-                    text = "‹ Voltar",
-                    color = SyncoWatchColors.AzulPetroleo
-                )
-            }
-
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().background(SyncoWatchColors.Fundo),
+        contentPadding = PaddingValues(start = 20.dp, top = 12.dp, end = 20.dp, bottom = 30.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            AppointmentBackButton("‹ Voltar", onVoltar)
             Text(
                 text = "Agendamentos",
                 fontSize = 27.sp,
                 fontWeight = FontWeight.Bold,
-                color = SyncoWatchColors.AzulPetroleo,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                color = SyncoWatchColors.AzulPetroleo
             )
-
             Spacer(Modifier.height(8.dp))
-
             Text(
                 text = "Consulte as suas próximas consultas e o histórico de agendamentos.",
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                color = SyncoWatchColors.TextoSecundario,
-                modifier = Modifier.padding(horizontal = 20.dp)
+                color = SyncoWatchColors.TextoSecundario
             )
+        }
 
-            Spacer(Modifier.height(20.dp))
-
-            // AVISO DE DEMONSTRAÇÃO
-
-            Surface(
-                color = SyncoWatchColors.AzulClaro,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(12.dp)
-            ) {
-
-                Text(
-                    text = "DEMONSTRAÇÃO — Agendamentos fictícios.",
-                    modifier = Modifier.padding(12.dp),
-                    fontSize = 12.sp,
-                    color = SyncoWatchColors.AzulPetroleo
-                )
+        if (emCarregamento) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = SyncoWatchColors.AzulPetroleo
+                    )
+                    Text("A carregar agendamentos…", color = SyncoWatchColors.TextoSecundario)
+                }
             }
+        }
 
-            Spacer(Modifier.height(20.dp))
+        if (!mensagemErro.isNullOrBlank()) {
+            item {
+                Column {
+                    Text(mensagemErro, color = MaterialTheme.colorScheme.error)
+                    if (onTentarNovamente != null && !emCarregamento) {
+                        TextButton(onClick = onTentarNovamente) { Text("Tentar novamente") }
+                    }
+                }
+            }
+        }
 
-            // FILTROS
-
-            Row(
-                modifier = Modifier.padding(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-
-                listOf(
-                    "Todos",
-                    "Próximos",
-                    "Anteriores"
-                ).forEachIndexed { index, titulo ->
-
-                    FilterChip(
-                        selected = filtroAtual == index,
-                        onClick = {
-                            filtroAtual = index
-                        },
-                        label = {
-                            Text(
-                                text = titulo,
-                                fontSize = 12.sp
+        if (consultas.isNotEmpty()) {
+            item {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppointmentFilter.values().forEach { opcao ->
+                        FilterChip(
+                            selected = filtro == opcao,
+                            onClick = { filtro = opcao },
+                            label = { Text(opcao.texto, fontSize = 12.sp) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = SyncoWatchColors.AzulPetroleo,
+                                selectedLabelColor = SyncoWatchColors.Branco
                             )
-                        }
-                    )
+                        )
+                    }
                 }
             }
+        }
 
-            Spacer(Modifier.height(12.dp))
-
-            // LISTA DE AGENDAMENTOS
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 20.dp,
-                    end = 20.dp,
-                    bottom = 30.dp
-                ),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-
-                items(
-                    items = consultasFiltradas,
-                    key = { it.id }
-                ) { consulta ->
-
-                    AppointmentCard(
-                        consulta = consulta,
-                        onClick = {
-                            consultaSelecionadaId = consulta.id
-                        }
-                    )
+        if (consultasFiltradas.isEmpty() && !emCarregamento && mensagemErro.isNullOrBlank()) {
+            item {
+                val texto = when (filtro) {
+                    AppointmentFilter.TODOS -> "Ainda não há agendamentos para apresentar."
+                    AppointmentFilter.PROXIMOS -> "Não tem consultas agendadas."
+                    AppointmentFilter.ANTERIORES -> "Não tem consultas realizadas ou canceladas."
                 }
+                Text(texto, color = SyncoWatchColors.TextoSecundario, fontSize = 14.sp)
             }
+        }
+
+        items(consultasFiltradas, key = { it.id }) { consulta ->
+            AppointmentCard(consulta, onClick = { consultaSelecionadaId = consulta.id })
         }
     }
 }
 
-
-// =====================================================
-// CARTÃO DE AGENDAMENTO
-// =====================================================
-
 @Composable
-private fun AppointmentCard(
-    consulta: Appointment,
-    onClick: () -> Unit
-) {
-
+private fun AppointmentCard(consulta: Appointment, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = SyncoWatchColors.Branco
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+        colors = CardDefaults.cardColors(containerColor = SyncoWatchColors.Branco),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-
         Column(
-            modifier = Modifier.padding(18.dp)
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-
             Text(
-                text = if (consulta.concluida) {
-                    "CONSULTA ANTERIOR"
-                } else {
-                    "PRÓXIMA CONSULTA"
-                },
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = SyncoWatchColors.Turquesa
-            )
-
-            Spacer(Modifier.height(10.dp))
-
-            Text(
-                text = "${consulta.data}  •  ${consulta.hora}",
+                text = "${consulta.data} · ${consulta.hora}",
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
                 color = SyncoWatchColors.AzulPetroleo
             )
-
-            Spacer(Modifier.height(12.dp))
-
+            Text(consulta.medico, fontWeight = FontWeight.SemiBold, color = SyncoWatchColors.TextoPrincipal)
+            if (consulta.especialidade.isNotBlank()) {
+                Text(consulta.especialidade, fontSize = 13.sp, color = SyncoWatchColors.TextoSecundario)
+            }
+            HorizontalDivider(color = SyncoWatchColors.AzulClaro)
             Text(
-                text = consulta.medico,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SyncoWatchColors.TextoPrincipal
-            )
-
-            Text(
-                text = consulta.especialidade,
-                fontSize = 13.sp,
-                color = SyncoWatchColors.TextoSecundario
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            HorizontalDivider()
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = "Modalidade: ${consulta.modalidade}",
+                text = consulta.modalidadeApresentada,
                 fontSize = 13.sp,
                 color = SyncoWatchColors.TextoPrincipal
             )
-
-            Spacer(Modifier.height(5.dp))
-
             Text(
-                text = "Local: ${consulta.local}",
+                text = consulta.estado.textoAgendamento,
                 fontSize = 13.sp,
-                color = SyncoWatchColors.TextoSecundario
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            Text(
-                text = if (consulta.concluida) {
-                    "Concluída"
-                } else {
-                    "Agendada"
-                },
-                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (consulta.concluida) {
-                    SyncoWatchColors.TextoSecundario
-                } else {
-                    SyncoWatchColors.VerdeSucesso
+                color = when (consulta.estado) {
+                    VideoConsultationStatus.AGENDADA -> SyncoWatchColors.VerdeSucesso
+                    VideoConsultationStatus.REALIZADA -> SyncoWatchColors.TextoSecundario
+                    VideoConsultationStatus.CANCELADA -> MaterialTheme.colorScheme.error
                 }
             )
-
-            Spacer(Modifier.height(8.dp))
-
-            Text(
-                text = "Ver detalhes  ›",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = SyncoWatchColors.Turquesa
-            )
+            Text("Ver detalhes ›", fontSize = 13.sp, color = SyncoWatchColors.AzulPetroleo)
         }
     }
 }
 
-
-// =====================================================
-// DETALHES DO AGENDAMENTO
-// =====================================================
-
 @Composable
 private fun AppointmentDetails(
     consulta: Appointment,
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    onAbrirVideoconsulta: ((Long) -> Unit)?
 ) {
-
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(SyncoWatchColors.Fundo)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-
-        Spacer(Modifier.height(16.dp))
-
-        TextButton(
-            onClick = onVoltar
-        ) {
-            Text(
-                text = "‹ Voltar aos agendamentos",
-                color = SyncoWatchColors.AzulPetroleo
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
+        AppointmentBackButton("‹ Voltar aos agendamentos", onVoltar)
         Text(
             text = "Detalhes do agendamento",
             fontSize = 27.sp,
             fontWeight = FontWeight.Bold,
             color = SyncoWatchColors.AzulPetroleo
         )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Informações sobre a sua consulta.",
-            fontSize = 14.sp,
-            color = SyncoWatchColors.TextoSecundario
-        )
-
-        Spacer(Modifier.height(24.dp))
-
-        Surface(
-            color = SyncoWatchColors.AzulClaro,
-            shape = RoundedCornerShape(12.dp)
-        ) {
-
-            Text(
-                text = "DEMONSTRAÇÃO — Este agendamento é fictício.",
-                modifier = Modifier.padding(14.dp),
-                fontSize = 12.sp,
-                color = SyncoWatchColors.AzulPetroleo
-            )
-        }
-
-        Spacer(Modifier.height(20.dp))
-
         Card(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = SyncoWatchColors.Branco
-            )
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = SyncoWatchColors.Branco)
         ) {
-
-            Column(
-                modifier = Modifier.padding(22.dp)
-            ) {
-
-                AppointmentDetailRow(
-                    titulo = "Estado",
-                    valor = if (consulta.concluida) {
-                        "Concluída"
-                    } else {
-                        "Agendada"
-                    }
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Data",
-                    valor = consulta.data
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Hora",
-                    valor = consulta.hora
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Médico",
-                    valor = consulta.medico
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Especialidade",
-                    valor = consulta.especialidade
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Modalidade",
-                    valor = consulta.modalidade
-                )
-
-                AppointmentDetailRow(
-                    titulo = "Local",
-                    valor = consulta.local
-                )
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AppointmentDetail("Estado", consulta.estado.textoAgendamento)
+                AppointmentDetail("Data", consulta.data)
+                AppointmentDetail("Hora", consulta.hora)
+                AppointmentDetail("Médico", consulta.medico)
+                AppointmentDetail("Especialidade", consulta.especialidade)
+                AppointmentDetail("Modalidade", consulta.modalidadeApresentada)
+                AppointmentDetail("Local", consulta.local)
+                consulta.duracaoMinutos?.let { AppointmentDetail("Duração prevista", "$it min") }
+                consulta.motivo?.let { AppointmentDetail("Motivo", it) }
             }
         }
 
-        Spacer(Modifier.height(20.dp))
-
-        // INFORMAÇÃO SOBRE CONSULTAS ONLINE
-
-        if (
-            consulta.modalidade == "Videoconsulta" &&
-            !consulta.concluida
-        ) {
-
-            Card(
+        if (consulta.eVideoconsulta && consulta.estado == VideoConsultationStatus.AGENDADA) {
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = SyncoWatchColors.AzulClaro
-                )
+                shape = RoundedCornerShape(16.dp),
+                color = SyncoWatchColors.AzulClaro
             ) {
-
-                Column(
-                    modifier = Modifier.padding(20.dp)
-                ) {
-
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Consulta online",
-                        fontSize = 19.sp,
+                        text = "Videoconsulta",
                         fontWeight = FontWeight.Bold,
                         color = SyncoWatchColors.AzulPetroleo
                     )
-
-                    Spacer(Modifier.height(10.dp))
-
                     Text(
-                        text = "Esta consulta é realizada online. Para aceder à sessão, utilize a área Videoconsultas.",
-                        fontSize = 13.sp,
-                        lineHeight = 20.sp,
+                        text = if (consulta.entradaAutorizada) {
+                            "O médico autorizou a entrada. Consulte o acesso à sessão na área Videoconsultas."
+                        } else {
+                            "O acesso pelo Google Meet fica disponível quando o médico autorizar a entrada."
+                        },
+                        fontSize = 14.sp,
                         color = SyncoWatchColors.TextoPrincipal
                     )
+                    if (onAbrirVideoconsulta != null) {
+                        TextButton(onClick = { onAbrirVideoconsulta(consulta.id) }) {
+                            Text("Ver na área Videoconsultas", color = SyncoWatchColors.AzulPetroleo)
+                        }
+                    }
                 }
             }
         }
-
-        Spacer(Modifier.height(30.dp))
     }
 }
 
-
-// =====================================================
-// LINHA DE INFORMAÇÃO
-// =====================================================
+private val VideoConsultationStatus.textoAgendamento: String
+    get() = when (this) {
+        VideoConsultationStatus.AGENDADA -> "Agendada"
+        VideoConsultationStatus.REALIZADA -> "Realizada"
+        VideoConsultationStatus.CANCELADA -> "Cancelada"
+    }
 
 @Composable
-private fun AppointmentDetailRow(
-    titulo: String,
-    valor: String
-) {
-
-    Column(
-        modifier = Modifier.padding(vertical = 10.dp)
-    ) {
-
-        Text(
-            text = titulo,
-            fontSize = 12.sp,
-            color = SyncoWatchColors.TextoSecundario
-        )
-
-        Spacer(Modifier.height(4.dp))
-
-        Text(
-            text = valor,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = SyncoWatchColors.TextoPrincipal
-        )
-    }
-
-    HorizontalDivider(
-        color = SyncoWatchColors.AzulClaro
-    )
+private fun AppointmentBackButton(texto: String, onVoltar: () -> Unit) {
+    TextButton(onClick = onVoltar) { Text(texto, color = SyncoWatchColors.AzulPetroleo) }
 }
 
-
-// =====================================================
-// PREVIEW
-// =====================================================
+@Composable
+private fun AppointmentDetail(titulo: String, valor: String) {
+    if (valor.isNotBlank()) {
+        Column {
+            Text(titulo, fontSize = 12.sp, color = SyncoWatchColors.TextoSecundario)
+            Text(valor, fontWeight = FontWeight.Medium, color = SyncoWatchColors.TextoPrincipal)
+        }
+    }
+}
 
 @Preview(showBackground = true)
 @Composable
 fun PatientAppointmentsPreview() {
-
     SyncoWatchTheme {
-        PatientAppointments(onVoltar = {})
+        PatientAppointments(
+            onVoltar = {},
+            consultas = listOf(
+                Appointment(
+                    id = 1,
+                    data = "18/12/2026",
+                    hora = "10:30",
+                    medico = "Médico responsável",
+                    especialidade = "Cardiologia",
+                    modalidade = "Videoconsulta",
+                    local = "Online",
+                    estado = VideoConsultationStatus.AGENDADA,
+                    duracaoMinutos = 30,
+                    motivo = "Consulta de acompanhamento"
+                ),
+                Appointment(
+                    id = 2,
+                    data = "04/12/2026",
+                    hora = "15:00",
+                    medico = "Médico responsável",
+                    especialidade = "Cardiologia",
+                    modalidade = "Presencial",
+                    local = "Unidade de saúde",
+                    estado = VideoConsultationStatus.REALIZADA
+                )
+            ),
+            onAbrirVideoconsulta = {}
+        )
     }
 }
