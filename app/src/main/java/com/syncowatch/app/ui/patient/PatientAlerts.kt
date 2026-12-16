@@ -60,6 +60,7 @@ private enum class AlertFilter(val texto: String) {
 @Composable
 fun PatientAlerts(
     alertas: List<PatientAlert> = emptyList(),
+    eventosRelogio: List<String> = emptyList(),
     temCuidadorAtivo: Boolean? = null,
     emCarregamento: Boolean = false,
     mensagemErro: String? = null,
@@ -101,7 +102,35 @@ fun PatientAlerts(
                 color = SyncoWatchColors.TextoSecundario
             )
         }
+// EVENTOS RECEBIDOS DO RELÓGIO — TESTE BLE
 
+        if (eventosRelogio.isNotEmpty()) {
+
+            item {
+                Text(
+                    text = "Eventos recebidos do relógio",
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+            }
+
+            items(eventosRelogio) { evento ->
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = SyncoWatchColors.AzulClaro
+                ) {
+                    Text(
+                        text = evento,
+                        modifier = Modifier.padding(14.dp),
+                        fontSize = 13.sp,
+                        color = SyncoWatchColors.TextoPrincipal
+                    )
+                }
+            }
+        }
         if (temCuidadorAtivo == false) {
             item {
                 Surface(

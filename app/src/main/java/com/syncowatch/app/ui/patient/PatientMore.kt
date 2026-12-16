@@ -18,6 +18,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncowatch.app.ble.SyncoWatchBleManager
+import com.syncowatch.app.ble.SyncoDorsalBleManager
+import com.syncowatch.app.ble.SyncoDorsalPacket
 
 import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
@@ -34,7 +36,11 @@ fun PatientMore(
     bleManager: SyncoWatchBleManager,
     estadoRelogio: String,
     numeroMedicoes: Int,
-    numeroEventos: Int
+    numeroEventos: Int,
+    dorsalManager: SyncoDorsalBleManager,
+    estadoDorsal: String,
+    numeroPacotesDorsal: Int,
+    ultimoPacoteDorsal: SyncoDorsalPacket?
 ) {
 
     var ecraAtual by rememberSaveable {
@@ -75,7 +81,11 @@ fun PatientMore(
                 bleManager = bleManager,
                 estadoRelogio = estadoRelogio,
                 numeroMedicoes = numeroMedicoes,
-                numeroEventos = numeroEventos
+                numeroEventos = numeroEventos,
+                dorsalManager = dorsalManager,
+                estadoDorsal = estadoDorsal,
+                numeroPacotesDorsal = numeroPacotesDorsal,
+                ultimoPacoteDorsal = ultimoPacoteDorsal
             )
         }
         // PERFIL

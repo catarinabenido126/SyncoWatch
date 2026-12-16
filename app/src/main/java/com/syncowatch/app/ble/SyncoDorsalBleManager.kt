@@ -230,9 +230,14 @@ class SyncoDorsalBleManager(
         }
 
         @Suppress("DEPRECATION")
-        override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            val valor = characteristic.value ?: return
-            receberDados(gatt, characteristic, valor)
+        override fun onCharacteristicChanged(
+            gatt: BluetoothGatt,
+            characteristic: BluetoothGattCharacteristic
+        ) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                val valor = characteristic.value?.copyOf() ?: return
+                receberDados(gatt, characteristic, valor)
+            }
         }
     }
 

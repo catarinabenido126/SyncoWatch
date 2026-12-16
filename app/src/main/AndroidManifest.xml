@@ -15,10 +15,14 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 
-    <!-- Pesquisa BLE: Android 11 e anteriores -->
+
+    <!-- Localização do paciente e compatibilidade BLE -->
     <uses-permission
-        android:name="android.permission.ACCESS_FINE_LOCATION"
-        android:maxSdkVersion="30" />
+        android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION" />
+
 
     <!-- Bluetooth: Android 12 e posteriores -->
     <uses-permission

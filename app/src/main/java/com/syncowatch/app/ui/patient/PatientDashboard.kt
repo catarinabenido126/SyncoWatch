@@ -34,9 +34,31 @@ private val TextoSecundario = SyncoWatchColors.TextoSecundario
 // =====================================================
 // DASHBOARD DO PACIENTE
 // =====================================================
-
+data class MedicaoRelogio(
+    val fc: Int?,
+    val spo2: Int?,
+    val rmssd: Int?,
+    val sqi: Int?,
+    val postura: Int?
+)
 @Composable
-fun PatientDashboard() {
+fun PatientDashboard(
+    estadoRelogio: String = "Sem ligação",
+    medicao: MedicaoRelogio? = null
+) {
+    val relogioLigado =
+        estadoRelogio.startsWith("Relógio ligado") ||
+                estadoRelogio == "SyncoWatch pronto a receber dados"
+
+    val leitura = medicao.takeIf { relogioLigado }
+
+    val posturaTexto = when (leitura?.postura) {
+        0 -> "Em pé"
+        1 -> "Sentado"
+        2 -> "Deitado"
+        3 -> "Inclinado"
+        else -> "Indisponível"
+    }
 
     Column(
         modifier = Modifier
@@ -132,7 +154,11 @@ fun PatientDashboard() {
                 Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
-                    text = "Monitorização indisponível",
+                    text = if (relogioLigado) {
+                        "Monitorização ligada"
+                    } else {
+                        "Monitorização indisponível"
+                    },
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -141,7 +167,12 @@ fun PatientDashboard() {
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Ainda não existem dispositivos ligados.",
+                    text = if (relogioLigado) {
+                        if (leitura != null) "A receber medições do relógio."
+                        else "À espera de medições do relógio."
+                    } else {
+                        "Ainda não existem dispositivos ligados."
+                    },
                     fontSize = 14.sp,
                     color = Color.White.copy(alpha = 0.85f)
                 )
@@ -155,7 +186,8 @@ fun PatientDashboard() {
                 Spacer(modifier = Modifier.height(15.dp))
 
                 Text(
-                    text = "Relógio: desligado",
+                    text = if (relogioLigado) "Relógio: ligado"
+                    else "Relógio: desligado",
                     fontSize = 13.sp,
                     color = Color.White
                 )
@@ -190,7 +222,7 @@ fun PatientDashboard() {
             MeasurementCard(
                 icon = "♥",
                 title = "Frequência cardíaca",
-                value = "--",
+                value = leitura?.fc?.toString() ?: "--",
                 unit = "bpm",
                 modifier = Modifier.weight(1f)
             )
@@ -198,7 +230,7 @@ fun PatientDashboard() {
             MeasurementCard(
                 icon = "◉",
                 title = "SpO₂",
-                value = "--",
+                value = leitura?.spo2?.toString() ?: "--",
                 unit = "%",
                 modifier = Modifier.weight(1f)
             )
@@ -216,7 +248,7 @@ fun PatientDashboard() {
             MeasurementCard(
                 icon = "≈",
                 title = "Variabilidade cardíaca (RMSSD)",
-                value = "--",
+                value = leitura?.rmssd?.toString() ?: "--",
                 unit = "ms",
                 modifier = Modifier.weight(1f)
             )
@@ -224,7 +256,7 @@ fun PatientDashboard() {
             MeasurementCard(
                 icon = "≋",
                 title = "Qualidade do sinal",
-                value = "--",
+                value = leitura?.sqi?.toString() ?: "--",
                 unit = "%",
                 modifier = Modifier.weight(1f)
             )
@@ -237,7 +269,7 @@ fun PatientDashboard() {
         MeasurementCard(
             icon = "↗",
             title = "Postura e movimento",
-            value = "Indisponível",
+            value = posturaTexto,
             unit = "",
             modifier = Modifier.fillMaxWidth()
         )
@@ -255,7 +287,7 @@ fun PatientDashboard() {
         DeviceCard(
             icon = "⌚",
             name = "Relógio SyncoWatch",
-            status = "Desligado"
+            status = if (relogioLigado) "Ligado" else "Desligado"
         )
 
         Spacer(modifier = Modifier.height(12.dp))
@@ -493,7 +525,11 @@ private fun DeviceCard(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "Sem ligação Bluetooth",
+                    text = if (status == "Ligado") {
+                        "Ligação Bluetooth estabelecida"
+                    } else {
+                        "Sem ligação Bluetooth"
+                    },
                     fontSize = 12.sp,
                     color = TextoSecundario
                 )

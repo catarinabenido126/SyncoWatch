@@ -19,7 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalContext
-
+import com.syncowatch.app.ble.SyncoDorsalBleManager
+import com.syncowatch.app.ble.SyncoDorsalPacket
 import com.syncowatch.app.ble.SyncoWatchBleManager
 import com.syncowatch.app.ui.SyncoWatchColors
 
@@ -35,7 +36,11 @@ fun PatientDevices(
     bleManager: SyncoWatchBleManager,
     estadoRelogio: String,
     numeroMedicoes: Int,
-    numeroEventos: Int
+    numeroEventos: Int,
+    dorsalManager: SyncoDorsalBleManager,
+    estadoDorsal: String,
+    numeroPacotesDorsal: Int,
+    ultimoPacoteDorsal: SyncoDorsalPacket?
 ) {
 
     val context = LocalContext.current
@@ -75,6 +80,13 @@ fun PatientDevices(
             // Permissão Bluetooth não concedida
         }
     }
+    val pedirPermissoesDorsal = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { resultado ->
+        if (resultado.values.all { it } && dorsalManager.temPermissoes()) {
+            dorsalManager.procurarDorsal()
+        }
+    }
 
     val relogioLigado =
         estadoRelogio.startsWith("Relógio ligado") ||
@@ -84,7 +96,12 @@ fun PatientDevices(
         estadoRelogio.startsWith("A procurar") ||
                 estadoRelogio.startsWith("A ligar") ||
                 estadoRelogio.startsWith("Relógio ligado. A configurar")
+    val dorsalLigado =
+        estadoDorsal == "Módulo dorsal ligado."
 
+    val dorsalALigar =
+        estadoDorsal.startsWith("A procurar") ||
+                estadoDorsal.startsWith("A ligar")
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -211,23 +228,60 @@ fun PatientDevices(
 
         Spacer(Modifier.height(18.dp))
 
-        // =================================================
         // MÓDULO DORSAL
-        // =================================================
 
         DeviceConnectionCard(
             icon = "◈",
             nome = "Módulo dorsal",
-            estado = "Desligado",
-            ligado = false,
-            aLigar = false,
-            botaoAtivo = false,
-            textoBotao = "Ligar dispositivo",
-            onClick = {}
+            estado = estadoDorsal,
+            ligado = dorsalLigado,
+            aLigar = dorsalALigar,
+            botaoAtivo = true,
+            textoBotao = if (dorsalLigado) {
+                "Desligar dispositivo"
+            } else {
+                "Procurar e ligar"
+            },
+            onClick = {
+                if (dorsalLigado) {
+                    dorsalManager.desligar()
+                } else {
+                    if (dorsalManager.temPermissoes()) {
+                        dorsalManager.procurarDorsal()
+                    } else {
+                        pedirPermissoesDorsal.launch(
+                            dorsalManager.permissoesNecessarias()
+                        )
+                    }
+                }
+            }
         )
+        Spacer(Modifier.height(14.dp))
 
-        Spacer(Modifier.height(25.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = SyncoWatchColors.AzulClaro
+            )
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Dados recebidos do módulo dorsal")
+                Text("Pacotes recebidos: $numeroPacotesDorsal")
 
+                val postura = when (ultimoPacoteDorsal?.postura) {
+                    0 -> "Em pé"
+                    1 -> "Sentado"
+                    2 -> "Deitado"
+                    3 -> "Inclinado"
+                    else -> "Indisponível"
+                }
+
+                Text("Postura: $postura")
+                Text("Pitch: ${ultimoPacoteDorsal?.pitchGraus ?: "--"}°")
+                Text("Roll: ${ultimoPacoteDorsal?.rollGraus ?: "--"}°")
+                Text("Aceleração: ${ultimoPacoteDorsal?.aceleracaoG ?: "--"} g")
+            }
+        }
         // INFORMAÇÃO
 
         Surface(
