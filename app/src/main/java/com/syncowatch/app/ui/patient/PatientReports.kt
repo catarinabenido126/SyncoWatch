@@ -2,168 +2,150 @@ package com.syncowatch.app.ui.patient
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-
 import com.syncowatch.app.ui.SyncoWatchColors
 
-
-// =====================================================
-// PÁGINA DE RELATÓRIOS DO PACIENTE
-// =====================================================
+data class PatientReport(
+    val id: Long,
+    val titulo: String,
+    val descricao: String?,
+    val data: String
+)
 
 @Composable
 fun PatientReports(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    relatorios: List<PatientReport> = emptyList(),
+    aCarregar: Boolean = false,
+    mensagemErro: String? = null,
+    onTentarNovamente: (() -> Unit)? = null,
+    onVerPdf: ((Long) -> Unit)? = null,
+    onDescarregarPdf: ((Long) -> Unit)? = null
 ) {
+    var pesquisa by rememberSaveable { mutableStateOf("") }
+    val termo = pesquisa.trim()
+    val resultados = relatorios.filter { relatorio ->
+        relatorio.titulo.contains(termo, ignoreCase = true) ||
+                relatorio.descricao.orEmpty().contains(termo, ignoreCase = true) ||
+                relatorio.data.contains(termo, ignoreCase = true)
+    }
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .background(SyncoWatchColors.Fundo)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp)
+            .background(SyncoWatchColors.Fundo),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-
-        Spacer(Modifier.height(20.dp))
-
-        // =================================================
-        // VOLTAR
-        // =================================================
-
-        TextButton(
-            onClick = onVoltar
-        ) {
+        item {
+            TextButton(onClick = onVoltar) {
+                Text("‹ Voltar", color = SyncoWatchColors.AzulPetroleo)
+            }
             Text(
-                text = "‹ Voltar",
+                text = "Relatórios",
+                fontSize = 27.sp,
+                fontWeight = FontWeight.Bold,
                 color = SyncoWatchColors.AzulPetroleo
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = "Consulte os relatórios disponibilizados pelo seu médico.",
+                color = SyncoWatchColors.TextoSecundario
             )
         }
 
-        Spacer(Modifier.height(15.dp))
-
-        // =================================================
-        // CABEÇALHO
-        // =================================================
-
-        Text(
-            text = "Relatórios",
-            fontSize = 27.sp,
-            fontWeight = FontWeight.Bold,
-            color = SyncoWatchColors.AzulPetroleo
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            text = "Consulte os relatórios disponibilizados pelo seu médico.",
-            fontSize = 14.sp,
-            lineHeight = 20.sp,
-            color = SyncoWatchColors.TextoSecundario
-        )
-
-        Spacer(Modifier.height(30.dp))
-
-        // =================================================
-        // LISTA DE RELATÓRIOS
-        // =================================================
-
-        Text(
-            text = "Os meus relatórios",
-            fontSize = 17.sp,
-            fontWeight = FontWeight.Bold,
-            color = SyncoWatchColors.AzulPetroleo
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        // ESTADO VAZIO
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = SyncoWatchColors.Branco
-            ),
-            elevation = CardDefaults.cardElevation(
-                defaultElevation = 2.dp
-            )
-        ) {
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(25.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-
-                Text(
-                    text = "▣",
-                    fontSize = 40.sp,
-                    color = SyncoWatchColors.AzulPetroleo
+        if (relatorios.isNotEmpty()) {
+            item {
+                OutlinedTextField(
+                    value = pesquisa,
+                    onValueChange = { pesquisa = it },
+                    label = { Text("Pesquisar relatórios") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
 
-                Spacer(Modifier.height(15.dp))
+        when {
+            aCarregar -> item {
+                CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                Text("A carregar relatórios…")
+            }
 
+            !mensagemErro.isNullOrBlank() -> item {
+                Text(mensagemErro, color = MaterialTheme.colorScheme.error)
+                if (onTentarNovamente != null) {
+                    TextButton(onClick = onTentarNovamente) {
+                        Text("Tentar novamente")
+                    }
+                }
+            }
+
+            relatorios.isEmpty() -> item {
                 Text(
-                    text = "Relatórios indisponíveis",
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SyncoWatchColors.TextoPrincipal
+                    "Ainda não há relatórios disponíveis.",
+                    color = SyncoWatchColors.TextoSecundario
                 )
+            }
 
-                Spacer(Modifier.height(10.dp))
-
+            resultados.isEmpty() -> item {
                 Text(
-                    text = "Os relatórios associados à sua conta serão apresentados aqui quando a aplicação estiver ligada ao servidor.",
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
+                    "Nenhum relatório corresponde à pesquisa.",
                     color = SyncoWatchColors.TextoSecundario
                 )
             }
         }
 
-        Spacer(Modifier.height(25.dp))
-
-        // =================================================
-        // INFORMAÇÃO
-        // =================================================
-
-        Surface(
-            color = SyncoWatchColors.AzulClaro,
-            shape = RoundedCornerShape(16.dp)
-        ) {
-
-            Column(
-                modifier = Modifier.padding(18.dp)
+        items(resultados, key = { it.id }) { relatorio ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = SyncoWatchColors.Branco
+                )
             ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = relatorio.titulo,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = SyncoWatchColors.AzulPetroleo
+                    )
+                    Text(relatorio.data, color = SyncoWatchColors.TextoSecundario)
 
-                Text(
-                    text = "ℹ Sobre os relatórios",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = SyncoWatchColors.AzulPetroleo
-                )
+                    relatorio.descricao?.takeIf { it.isNotBlank() }?.let {
+                        Text(it, color = SyncoWatchColors.TextoPrincipal)
+                    }
 
-                Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = { onVerPdf?.invoke(relatorio.id) },
+                        enabled = onVerPdf != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Ver PDF")
+                    }
 
-                Text(
-                    text = "Nesta área poderá consultar os relatórios de monitorização disponibilizados pelo médico responsável e, quando permitido, abrir ou descarregar os respetivos documentos em PDF.",
-                    fontSize = 13.sp,
-                    lineHeight = 20.sp,
-                    color = SyncoWatchColors.TextoPrincipal
-                )
+                    OutlinedButton(
+                        onClick = { onDescarregarPdf?.invoke(relatorio.id) },
+                        enabled = onDescarregarPdf != null,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Descarregar PDF")
+                    }
+                }
             }
         }
-
-        Spacer(Modifier.height(35.dp))
     }
 }

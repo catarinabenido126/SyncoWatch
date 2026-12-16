@@ -255,7 +255,6 @@ private fun AppointmentDetails(
                 AppointmentDetail("Médico", consulta.medico)
                 AppointmentDetail("Especialidade", consulta.especialidade)
                 AppointmentDetail("Modalidade", consulta.modalidadeApresentada)
-                AppointmentDetail("Local", consulta.local)
                 consulta.duracaoMinutos?.let { AppointmentDetail("Duração prevista", "$it min") }
                 consulta.motivo?.let { AppointmentDetail("Motivo", it) }
             }

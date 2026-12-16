@@ -17,7 +17,8 @@ import com.syncowatch.app.ui.SyncoWatchColors
 
 @Composable
 fun PatientDeviceGuide(
-    onVoltar: () -> Unit
+    onVoltar: (() -> Unit)? = null,
+    onContinuar: (() -> Unit)? = null
 ) {
 
     Column(
@@ -30,20 +31,16 @@ fun PatientDeviceGuide(
 
         Spacer(Modifier.height(20.dp))
 
-        // VOLTAR
+        if (onVoltar != null) {
+            TextButton(onClick = onVoltar) {
+                Text(
+                    text = "‹ Voltar",
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+            }
 
-        TextButton(
-            onClick = onVoltar
-        ) {
-            Text(
-                text = "‹ Voltar",
-                color = SyncoWatchColors.AzulPetroleo
-            )
+            Spacer(Modifier.height(15.dp))
         }
-
-        Spacer(Modifier.height(15.dp))
-
-        // CABEÇALHO
 
         Text(
             text = "Guia de utilização",
@@ -51,8 +48,6 @@ fun PatientDeviceGuide(
             fontWeight = FontWeight.Bold,
             color = SyncoWatchColors.AzulPetroleo
         )
-
-        Spacer(Modifier.height(8.dp))
 
         Text(
             text = "Siga estes passos para utilizar o SyncoWatch.",
@@ -127,7 +122,18 @@ fun PatientDeviceGuide(
                 color = SyncoWatchColors.AzulPetroleo
             )
         }
-
+        if (onContinuar != null) {
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = onContinuar,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SyncoWatchColors.AzulPetroleo
+                )
+            ) {
+                Text("Continuar para a app")
+            }
+        }
         Spacer(Modifier.height(35.dp))
     }
 }

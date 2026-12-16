@@ -25,6 +25,7 @@ import com.syncowatch.app.ui.login.EcraLogin
 import com.syncowatch.app.ui.login.LoginHelpScreen
 import com.syncowatch.app.ui.login.ChangePasswordScreen
 import com.syncowatch.app.ui.patient.PatientNavigation
+import com.syncowatch.app.ui.patient.PatientDeviceGuide
 import com.syncowatch.app.ui.caregiver.CaregiverNavigation
 
 
@@ -124,18 +125,21 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                     "primeiro_acesso_paciente" -> {
-
                         ChangePasswordScreen(
                             primeiroAcesso = true,
-
                             onGuardar = { _ ->
-                                // Apenas demonstração.
-                                // A password ainda não é guardada.
-                                ecraAtual = "login"
+                                ecraAtual = "guia_primeiro_acesso_paciente"
                             },
-
                             onVoltar = {
                                 ecraAtual = "login"
+                            }
+                        )
+                    }
+
+                    "guia_primeiro_acesso_paciente" -> {
+                        PatientDeviceGuide(
+                            onContinuar = {
+                                ecraAtual = "dashboard_paciente"
                             }
                         )
                     }

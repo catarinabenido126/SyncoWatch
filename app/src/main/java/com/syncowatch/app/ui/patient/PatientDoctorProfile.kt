@@ -140,11 +140,6 @@ fun PatientDoctorProfile(
                 )
 
                 DoctorProfileInfo(
-                    titulo = "Unidade de saúde",
-                    valor = "Não disponível"
-                )
-
-                DoctorProfileInfo(
                     titulo = "Contacto profissional",
                     valor = "Não disponível"
                 )
