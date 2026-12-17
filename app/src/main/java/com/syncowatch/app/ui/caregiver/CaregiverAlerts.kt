@@ -46,7 +46,9 @@ data class CaregiverAlert(
     val respostaPaciente: String? = null,
     val motivoResolucao: String? = null,
     val notificadoEm: String? = null,
-    val localizacaoAutorizada: String? = null
+    val localizacaoAutorizada: String? = null,
+    // Recebido da API: confirmação de receção pelo cuidador; não resolve o episódio.
+    val rececaoConfirmadaEm: String? = null
 )
 
 // =====================================================
@@ -58,7 +60,10 @@ fun CaregiverAlerts(
     alertas: List<CaregiverAlert> = emptyList(),
     emCarregamento: Boolean = false,
     mensagemErro: String? = null,
-    onTentarNovamente: (() -> Unit)? = null
+    onTentarNovamente: (() -> Unit)? = null,
+    // Só a camada da API pode confirmar uma ação e devolver o alerta atualizado.
+    onConfirmarRececao: ((Long) -> Unit)? = null,
+    idAlertaAConfirmar: Long? = null
 ) {
 
     var alertaExpandidoId by rememberSaveable {
@@ -225,6 +230,8 @@ fun CaregiverAlerts(
 
                 CaregiverAlertCard(
                     alerta = alerta,
+                    onConfirmarRececao = onConfirmarRececao,
+                    aConfirmar = idAlertaAConfirmar == alerta.id,
                     expandido = alertaExpandidoId == alerta.id,
                     onExpandir = {
                         alertaExpandidoId =
@@ -278,6 +285,8 @@ fun CaregiverAlerts(
 
                 CaregiverAlertCard(
                     alerta = alerta,
+                    onConfirmarRececao = onConfirmarRececao,
+                    aConfirmar = idAlertaAConfirmar == alerta.id,
                     expandido = alertaExpandidoId == alerta.id,
                     onExpandir = {
                         alertaExpandidoId =
@@ -305,7 +314,9 @@ fun CaregiverAlerts(
 private fun CaregiverAlertCard(
     alerta: CaregiverAlert,
     expandido: Boolean,
-    onExpandir: () -> Unit
+    onExpandir: () -> Unit,
+    onConfirmarRececao: ((Long) -> Unit)?,
+    aConfirmar: Boolean
 ) {
 
     val cor = when {
@@ -357,6 +368,39 @@ private fun CaregiverAlertCard(
                 fontWeight = FontWeight.Medium,
                 color = SyncoWatchColors.TextoSecundario
             )
+
+            // Confirmar receção não altera o estado nem resolve o episódio.
+            // Só mostramos confirmação após resposta efetiva da API.
+            if (alerta.rececaoConfirmadaEm != null) {
+                Text(
+                    text = "Receção confirmada em ${alerta.rececaoConfirmadaEm}",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = SyncoWatchColors.AzulPetroleo
+                )
+            } else if (
+                (alerta.estado == CaregiverAlertStatus.ATIVO ||
+                        alerta.estado == CaregiverAlertStatus.CONFIRMADO) &&
+                onConfirmarRececao != null
+            ) {
+                Button(
+                    onClick = { onConfirmarRececao?.invoke(alerta.id) },
+                    enabled = !aConfirmar,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SyncoWatchColors.AzulPetroleo
+                    )
+                ) {
+                    if (aConfirmar) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = SyncoWatchColors.Branco
+                        )
+                    } else {
+                        Text("Confirmar receção")
+                    }
+                }
+            }
 
             if (expandido) {
 

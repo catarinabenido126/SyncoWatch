@@ -25,7 +25,12 @@ import com.syncowatch.app.ui.SyncoWatchColors
 @Composable
 fun CaregiverPatients(
     pacientes: List<CaregiverPatientSummary> = emptyList(),
-    onAssociar: ((String) -> Unit)? = null
+    onAssociar: ((String) -> Unit)? = null,
+    monitorizacaoPorPaciente: Map<Int, CaregiverMonitoringData> = emptyMap(),
+    historicoPorPaciente: Map<Int, CaregiverHistoryState> = emptyMap(),
+    onAtualizarMonitorizacao: ((Int) -> Unit)? = null,
+    onPeriodoHistoricoAlterado: ((Int, String) -> Unit)? = null,
+    onAtualizarHistorico: ((Int) -> Unit)? = null
 ) {
 
     var adicionarPaciente by rememberSaveable {
@@ -58,6 +63,13 @@ fun CaregiverPatients(
 
             CaregiverPatientDetails(
                 paciente = pacienteSelecionado,
+                monitorizacao = monitorizacaoPorPaciente[pacienteSelecionado.idPaciente]
+                    ?: CaregiverMonitoringData(),
+                historico = historicoPorPaciente[pacienteSelecionado.idPaciente]
+                    ?: CaregiverHistoryState.SemDados,
+                onAtualizarMonitorizacao = onAtualizarMonitorizacao,
+                onPeriodoHistoricoAlterado = onPeriodoHistoricoAlterado,
+                onAtualizarHistorico = onAtualizarHistorico,
                 onVoltar = {
                     pacienteSelecionadoId = null
                 }

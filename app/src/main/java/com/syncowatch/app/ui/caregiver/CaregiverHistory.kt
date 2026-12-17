@@ -23,7 +23,18 @@ import com.syncowatch.app.ui.patient.HistoryChart
 // DADOS DO HISTÓRICO DO CUIDADOR
 // =====================================================
 
+data class CaregiverHistoryReading(
+    val recebidoEmMs: Long,
+    val fc: Float? = null,
+    val spo2: Float? = null,
+    val rmssd: Float? = null,
+    val inclinacao: Float? = null,
+    val postura: String? = null
+)
+
 data class CaregiverHistoryData(
+    // Registos individuais, com data/hora, para filtragem local correta.
+    val medicoes: List<CaregiverHistoryReading> = emptyList(),
     val labels: List<String> = emptyList(),
     val heartRate: List<Float> = emptyList(),
     val spo2: List<Float> = emptyList(),
@@ -72,9 +83,9 @@ fun CaregiverHistory(
     }
 
     val periodos = listOf(
+        "1 hora",
         "24 horas",
-        "7 dias",
-        "30 dias"
+        "7 dias"
     )
 
     Column(
@@ -216,7 +227,44 @@ fun CaregiverHistory(
 
             is CaregiverHistoryState.Disponivel -> {
 
-                val dados = estado.dados
+                val dadosRecebidos = estado.dados
+                val duracaoMs = when (periodoSelecionado) {
+                    "1 hora" -> 60L * 60L * 1000L
+                    "7 dias" -> 7L * 24L * 60L * 60L * 1000L
+                    else -> 24L * 60L * 60L * 1000L
+                }
+                val agoraMs = System.currentTimeMillis()
+                val filtradas = dadosRecebidos.medicoes
+                    .filter { it.recebidoEmMs in (agoraMs - duracaoMs)..agoraMs }
+                    .sortedBy { it.recebidoEmMs }
+                val formato = java.text.SimpleDateFormat(
+                    if (periodoSelecionado == "1 hora") "HH:mm" else "dd/MM HH:mm",
+                    java.util.Locale.getDefault()
+                )
+                // Não atribuir o mesmo rótulo temporal a séries com nulos diferentes.
+                fun pontos(extrair: (CaregiverHistoryReading) -> Float?): Pair<List<Float>, List<String>> {
+                    val validos = filtradas.mapNotNull { m ->
+                        extrair(m)?.takeIf { it.isFinite() }?.let { m.recebidoEmMs to it }
+                    }
+                    return validos.map { it.second } to validos.map {
+                        formato.format(java.util.Date(it.first))
+                    }
+                }
+                val fc = pontos { it.fc }
+                val ox = pontos { it.spo2 }
+                val hr = pontos { it.rmssd }
+                val inc = pontos { it.inclinacao }
+                val dados = if (dadosRecebidos.medicoes.isNotEmpty()) {
+                    CaregiverHistoryData(
+                        labels = emptyList(),
+                        heartRate = fc.first,
+                        spo2 = ox.first,
+                        rmssd = hr.first,
+                        inclinacao = inc.first,
+                        postura = filtradas.lastOrNull { !it.postura.isNullOrBlank() }?.postura,
+                        medicoes = filtradas
+                    )
+                } else dadosRecebidos
 
                 val temMedicoes =
                     dados.heartRate.isNotEmpty() ||
@@ -248,7 +296,7 @@ fun CaregiverHistory(
                         titulo = "Frequência cardíaca",
                         unidade = "bpm",
                         valores = dados.heartRate,
-                        etiquetas = dados.labels
+                        etiquetas = if (dadosRecebidos.medicoes.isNotEmpty()) fc.second else dados.labels
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -257,7 +305,7 @@ fun CaregiverHistory(
                         titulo = "SpO₂",
                         unidade = "%",
                         valores = dados.spo2,
-                        etiquetas = dados.labels
+                        etiquetas = if (dadosRecebidos.medicoes.isNotEmpty()) ox.second else dados.labels
                     )
 
                     Spacer(Modifier.height(14.dp))
@@ -266,7 +314,7 @@ fun CaregiverHistory(
                         titulo = "RMSSD",
                         unidade = "ms",
                         valores = dados.rmssd,
-                        etiquetas = dados.labels
+                        etiquetas = if (dadosRecebidos.medicoes.isNotEmpty()) hr.second else dados.labels
                     )
 
                     Spacer(Modifier.height(30.dp))
@@ -283,7 +331,7 @@ fun CaregiverHistory(
                         titulo = "Inclinação do tronco",
                         unidade = "°",
                         valores = dados.inclinacao,
-                        etiquetas = dados.labels
+                        etiquetas = if (dadosRecebidos.medicoes.isNotEmpty()) inc.second else dados.labels
                     )
 
                     Spacer(Modifier.height(18.dp))

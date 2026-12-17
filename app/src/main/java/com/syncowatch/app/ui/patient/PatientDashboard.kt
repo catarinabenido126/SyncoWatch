@@ -44,22 +44,27 @@ data class MedicaoRelogio(
 @Composable
 fun PatientDashboard(
     estadoRelogio: String = "Sem ligação",
-    medicao: MedicaoRelogio? = null
+    medicao: MedicaoRelogio? = null,
+    estadoDorsal: String = "Sem ligação",
+    posturaDorsal: Int? = null,
+    ultimoAlerta: PatientAlert? = null
 ) {
     val relogioLigado =
-        estadoRelogio.startsWith("Relógio ligado") ||
-                estadoRelogio == "SyncoWatch pronto a receber dados"
+        estadoRelogio == "SyncoWatch pronto a receber dados" ||
+                estadoRelogio.startsWith("SyncoWatch ligado") ||
+                estadoRelogio.startsWith("Ligado, mas")
 
+    val dorsalLigado = estadoDorsal == "Módulo dorsal ligado."
     val leitura = medicao.takeIf { relogioLigado }
+    val posturaAtual = posturaDorsal.takeIf { dorsalLigado } ?: leitura?.postura
 
-    val posturaTexto = when (leitura?.postura) {
+    val posturaTexto = when (posturaAtual) {
         0 -> "Em pé"
         1 -> "Sentado"
         2 -> "Deitado"
         3 -> "Inclinado"
         else -> "Indisponível"
     }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -165,13 +170,19 @@ fun PatientDashboard(
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
-
                 Text(
                     text = if (relogioLigado) {
-                        if (leitura != null) "A receber medições do relógio."
-                        else "À espera de medições do relógio."
+                        if (leitura != null) {
+                            "A receber medições do relógio."
+                        } else {
+                            "À espera de medições do relógio."
+                        }
                     } else {
-                        "Ainda não existem dispositivos ligados."
+                        if (dorsalLigado) {
+                            "Módulo dorsal ligado. Relógio indisponível."
+                        } else {
+                            "Ainda não existem dispositivos ligados."
+                        }
                     },
                     fontSize = 14.sp,
                     color = Color.White.copy(alpha = 0.85f)
@@ -195,7 +206,7 @@ fun PatientDashboard(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = "Módulo dorsal: desligado",
+                    text = if (dorsalLigado) "Módulo dorsal: ligado" else "Módulo dorsal: desligado",
                     fontSize = 13.sp,
                     color = Color.White
                 )
@@ -291,11 +302,10 @@ fun PatientDashboard(
         )
 
         Spacer(modifier = Modifier.height(12.dp))
-
         DeviceCard(
             icon = "◈",
             name = "Módulo dorsal",
-            status = "Desligado"
+            status = if (dorsalLigado) "Ligado" else "Desligado"
         )
 
         Spacer(modifier = Modifier.height(27.dp))
@@ -321,7 +331,7 @@ fun PatientDashboard(
             ) {
 
                 Text(
-                    text = "Sem alertas registados",
+                    text = ultimoAlerta?.tipo?.titulo ?: "Sem alertas registados",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     color = AzulPetroleo
@@ -330,7 +340,11 @@ fun PatientDashboard(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Os alertas automáticos e os pedidos SOS do relógio aparecerão aqui.",
+                    text = if (ultimoAlerta != null) {
+                        "${ultimoAlerta.dataHora} · Nível ${ultimoAlerta.nivel} · ${ultimoAlerta.estado.texto}"
+                    } else {
+                        "Ainda não existem alertas recebidos do relógio."
+                    },
                     fontSize = 13.sp,
                     color = TextoSecundario,
                     lineHeight = 19.sp
@@ -343,13 +357,6 @@ fun PatientDashboard(
         // =================================================
         // MODO DE DEMONSTRAÇÃO
         // =================================================
-
-        Text(
-            text = "Modo de demonstração · Sem dados reais",
-            fontSize = 12.sp,
-            color = TextoSecundario,
-            modifier = Modifier.align(Alignment.CenterHorizontally)
-        )
 
         Spacer(modifier = Modifier.height(35.dp))
     }
@@ -539,7 +546,11 @@ private fun DeviceCard(
                 text = status,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
-                color = SyncoWatchColors.VermelhoSOS
+                color = if (status == "Ligado") {
+                    SyncoWatchColors.Turquesa
+                } else {
+                    SyncoWatchColors.VermelhoSOS
+                }
             )
         }
     }

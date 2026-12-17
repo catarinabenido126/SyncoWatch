@@ -31,7 +31,9 @@ data class CaregiverMonitoringData(
     val tempoPosturaS: Int? = null,
     val estadoRelogio: String? = null,
     val estadoDorsal: String? = null,
-    val ultimaAtualizacao: String? = null
+    val ultimaAtualizacao: String? = null,
+    val ultimaMedicaoRelogioMs: Long? = null,
+    val ultimaMedicaoDorsalMs: Long? = null
 )
 
 
@@ -43,7 +45,8 @@ data class CaregiverMonitoringData(
 fun CaregiverMonitoring(
     paciente: CaregiverPatientSummary,
     onVoltar: () -> Unit,
-    dados: CaregiverMonitoringData = CaregiverMonitoringData()
+    dados: CaregiverMonitoringData = CaregiverMonitoringData(),
+    onAtualizar: (() -> Unit)? = null
 ) {
 
     Column(
@@ -89,6 +92,37 @@ fun CaregiverMonitoring(
             color = SyncoWatchColors.TextoSecundario
         )
 
+        Spacer(Modifier.height(10.dp))
+
+        // O cuidador vê apenas dados que chegaram ao servidor.
+        // Sem um timestamp recente, não os identificamos como "em tempo real".
+        val agoraMs = System.currentTimeMillis()
+        val limiteAtualMs = 30_000L
+        val relogioRecente = dados.ultimaMedicaoRelogioMs?.let {
+            it <= agoraMs && agoraMs - it <= limiteAtualMs
+        } == true
+        val dorsalRecente = dados.ultimaMedicaoDorsalMs?.let {
+            it <= agoraMs && agoraMs - it <= limiteAtualMs
+        } == true
+
+        Text(
+            text = when {
+                relogioRecente && dorsalRecente -> "Dados recentes do relógio e do módulo dorsal"
+                relogioRecente -> "Relógio: dados recentes · Módulo dorsal: sem dados recentes"
+                dorsalRecente -> "Módulo dorsal: dados recentes · Relógio: sem dados recentes"
+                else -> "Sem confirmação de medições recentes. Os valores podem estar desatualizados."
+            },
+            fontSize = 12.sp,
+            color = SyncoWatchColors.TextoSecundario
+        )
+
+        if (onAtualizar != null) {
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = onAtualizar, modifier = Modifier.fillMaxWidth()) {
+                Text("Atualizar medições")
+            }
+        }
+
         Spacer(Modifier.height(28.dp))
 
 
@@ -96,7 +130,7 @@ fun CaregiverMonitoring(
         // PARÂMETROS FISIOLÓGICOS
         // =================================================
 
-        MonitoringSectionTitle("Parâmetros fisiológicos")
+        MonitoringSectionTitle("Relógio · Parâmetros fisiológicos")
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -147,7 +181,7 @@ fun CaregiverMonitoring(
         // PARÂMETROS POSTURAIS
         // =================================================
 
-        MonitoringSectionTitle("Parâmetros posturais")
+        MonitoringSectionTitle("Módulo dorsal · Parâmetros posturais")
 
         MonitoringValueCard(
             titulo = "Postura atual",
@@ -211,14 +245,14 @@ fun CaregiverMonitoring(
 
         MonitoringDeviceCard(
             titulo = "Relógio SyncoWatch",
-            estado = dados.estadoRelogio ?: "Desconhecido"
+            estado = dados.estadoRelogio ?: if (relogioRecente) "Medições recentes" else "Estado não confirmado"
         )
 
         Spacer(Modifier.height(12.dp))
 
         MonitoringDeviceCard(
             titulo = "Módulo dorsal",
-            estado = dados.estadoDorsal ?: "Desconhecido"
+            estado = dados.estadoDorsal ?: if (dorsalRecente) "Medições recentes" else "Estado não confirmado"
         )
 
         Spacer(Modifier.height(30.dp))

@@ -33,7 +33,7 @@ enum class PatientAlertStatus(val texto: String) {
 
 enum class PatientAlertResponse(val texto: String) {
     ESTOU_BEM("Estou bem"),
-    PRECISO_DE_AJUDA("Preciso de ajuda")
+    PRECISO_DE_AJUDA("Sinto-me mal")
 }
 
 
@@ -97,12 +97,13 @@ fun PatientAlerts(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "Consulte os alertas do relógio e os pedidos SOS registados.",
+                text = "Consulte os episódios de alerta, os eventos do relógio e os pedidos SOS registados.",
                 fontSize = 14.sp,
                 color = SyncoWatchColors.TextoSecundario
             )
         }
-// EVENTOS RECEBIDOS DO RELÓGIO — TESTE BLE
+// Eventos BLE apresentados separadamente dos episódios de alerta.
+        // A associação de eventos ao episódio será obtida da API Flask.
 
         if (eventosRelogio.isNotEmpty()) {
 
@@ -320,7 +321,7 @@ private fun AlertCard(
 
                 alerta.motivoResolucao?.let {
                     Text(
-                        text = "Motivo da resolução — $it",
+                        text = "Motivo de encerramento — $it",
                         fontSize = 13.sp,
                         color = SyncoWatchColors.TextoSecundario
                     )
@@ -347,7 +348,7 @@ private fun AlertCard(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.buttonColors(containerColor = cor)
-                            ) { Text("Preciso de ajuda") }
+                            ) { Text("Sinto-me mal") }
                         }
                     }
                 }
@@ -367,29 +368,6 @@ private fun AlertCard(
 @Composable
 fun PatientAlertsPreview() {
     SyncoWatchTheme {
-        PatientAlerts(
-            alertas = listOf(
-                PatientAlert(
-                    id = 1,
-                    tipo = PatientAlertType.RISCO_SINCOPE,
-                    nivel = 2,
-                    dataHora = "15/12/2026 · 09:20",
-                    descricao = "Alteração fisiológica detetada pelo relógio.",
-                    estado = PatientAlertStatus.ATIVO
-                ),
-                PatientAlert(
-                    id = 2,
-                    tipo = PatientAlertType.SOS,
-                    nivel = 3,
-                    dataHora = "14/12/2026 · 16:40",
-                    descricao = "Pedido de ajuda registado pelo sistema.",
-                    estado = PatientAlertStatus.RESOLVIDO
-                )
-            ),
-            temCuidadorAtivo = false,
-            alertaInicialId = 1,
-            onResponder = { _, _ -> }
-
-        )
+        PatientAlerts()
     }
 }

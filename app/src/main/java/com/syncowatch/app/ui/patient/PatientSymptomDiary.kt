@@ -16,12 +16,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncowatch.app.ui.SyncoWatchColors
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 
-private data class SymptomEntry(
+data class SymptomEntry(
     val id: Long,
     val symptoms: String,
     val intensity: Int,
@@ -30,71 +27,41 @@ private data class SymptomEntry(
     val date: String
 )
 
+// A API fornece os registos e confirma a gravação/eliminação.
+// Não é criada qualquer lista temporária na interface.
 @Composable
 fun PatientSymptomDiary(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    registos: List<SymptomEntry> = emptyList(),
+    onGuardarRegisto: ((String, Int, String, String, () -> Unit) -> Unit)? = null,
+    onEliminarRegisto: ((Long) -> Unit)? = null
 ) {
-
-    val registos = remember {
-        mutableStateListOf<SymptomEntry>()
-    }
-
-    var mostrarFormulario by rememberSaveable {
-        mutableStateOf(false)
-    }
+    var mostrarFormulario by rememberSaveable { mutableStateOf(false) }
+    var registoParaEliminar by remember { mutableStateOf<SymptomEntry?>(null) }
 
     if (mostrarFormulario) {
-
         SymptomForm(
-            onVoltar = {
-                mostrarFormulario = false
-            },
+            onVoltar = { mostrarFormulario = false },
+            podeGuardar = onGuardarRegisto != null,
             onGuardar = { sintomas, intensidade, atividade, observacoes ->
-
-                val agora = System.currentTimeMillis()
-
-                val formato = SimpleDateFormat(
-                    "dd/MM/yyyy • HH:mm",
-                    Locale("pt", "PT")
-                )
-
-                registos.add(
-                    0,
-                    SymptomEntry(
-                        id = agora,
-                        symptoms = sintomas,
-                        intensity = intensidade,
-                        activity = atividade,
-                        notes = observacoes,
-                        date = formato.format(Date(agora))
-                    )
-                )
-
-                mostrarFormulario = false
+                // O callback de sucesso só deve ser chamado após confirmação do servidor.
+                onGuardarRegisto?.invoke(
+                    sintomas, intensidade, atividade, observacoes
+                ) { mostrarFormulario = false }
             }
         )
-
     } else {
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(SyncoWatchColors.Fundo)
         ) {
-
             TextButton(
                 onClick = onVoltar,
-                modifier = Modifier.padding(
-                    start = 12.dp,
-                    top = 12.dp
-                )
+                modifier = Modifier.padding(start = 12.dp, top = 12.dp)
             ) {
-                Text(
-                    text = "‹ Voltar",
-                    color = SyncoWatchColors.AzulPetroleo
-                )
+                Text("‹ Voltar", color = SyncoWatchColors.AzulPetroleo)
             }
-
             Text(
                 text = "Diário de sintomas",
                 fontSize = 27.sp,
@@ -102,9 +69,7 @@ fun PatientSymptomDiary(
                 color = SyncoWatchColors.AzulPetroleo,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
-
             Spacer(Modifier.height(8.dp))
-
             Text(
                 text = "Registe os sintomas que sentiu e consulte os seus registos.",
                 fontSize = 14.sp,
@@ -112,85 +77,78 @@ fun PatientSymptomDiary(
                 color = SyncoWatchColors.TextoSecundario,
                 modifier = Modifier.padding(horizontal = 20.dp)
             )
-
             Spacer(Modifier.height(20.dp))
-
             Button(
-                onClick = {
-                    mostrarFormulario = true
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                onClick = { mostrarFormulario = true },
+                enabled = onGuardarRegisto != null,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SyncoWatchColors.AzulPetroleo
                 )
-            ) {
-                Text("+ Adicionar registo")
+            ) { Text("+ Adicionar registo") }
+            if (onGuardarRegisto == null) {
+                Text(
+                    text = "O registo de sintomas ficará disponível após a ligação ao servidor.",
+                    fontSize = 12.sp,
+                    color = SyncoWatchColors.TextoSecundario,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)
+                )
             }
-
             Spacer(Modifier.height(20.dp))
-
             if (registos.isEmpty()) {
-
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                     shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = SyncoWatchColors.Branco
-                    )
+                    colors = CardDefaults.cardColors(containerColor = SyncoWatchColors.Branco)
                 ) {
-
-                    Column(
-                        modifier = Modifier.padding(22.dp)
-                    ) {
-
+                    Column(modifier = Modifier.padding(22.dp)) {
                         Text(
-                            text = "Ainda não existem registos",
+                            text = "Ainda não existem registos disponíveis",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             color = SyncoWatchColors.AzulPetroleo
                         )
-
                         Spacer(Modifier.height(8.dp))
-
                         Text(
-                            text = "Os sintomas que registar aparecerão aqui.",
+                            text = "Os registos guardados aparecerão aqui.",
                             fontSize = 13.sp,
                             color = SyncoWatchColors.TextoSecundario
                         )
                     }
                 }
-
             } else {
-
                 LazyColumn(
-                    contentPadding = PaddingValues(
-                        start = 20.dp,
-                        end = 20.dp,
-                        bottom = 30.dp
-                    ),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 30.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-
-                    items(
-                        items = registos,
-                        key = { it.id }
-                    ) { registo ->
-
+                    items(items = registos, key = { it.id }) { registo ->
                         SymptomCard(
                             registo = registo,
-                            onEliminar = {
-                                registos.remove(registo)
-                            }
+                            podeEliminar = onEliminarRegisto != null,
+                            onEliminar = { registoParaEliminar = registo }
                         )
                     }
                 }
             }
         }
+    }
+
+    registoParaEliminar?.let { registo ->
+        AlertDialog(
+            onDismissRequest = { registoParaEliminar = null },
+            title = { Text("Eliminar registo?") },
+            text = { Text("Esta ação elimina o registo do diário. Não é possível desfazê-la.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onEliminarRegisto?.invoke(registo.id)
+                    registoParaEliminar = null
+                }) { Text("Eliminar", color = SyncoWatchColors.VermelhoSOS) }
+            },
+            dismissButton = {
+                TextButton(onClick = { registoParaEliminar = null }) { Text("Cancelar") }
+            }
+        )
     }
 }
 
@@ -201,7 +159,8 @@ fun PatientSymptomDiary(
 @Composable
 private fun SymptomForm(
     onVoltar: () -> Unit,
-    onGuardar: (String, Int, String, String) -> Unit
+    onGuardar: (String, Int, String, String) -> Unit,
+    podeGuardar: Boolean
 ) {
 
     val sintomasDisponiveis = listOf(
@@ -428,7 +387,7 @@ private fun SymptomForm(
                     observacoes.trim()
                 )
             },
-            enabled = sintomasSelecionados.isNotEmpty(),
+            enabled = sintomasSelecionados.isNotEmpty() && podeGuardar,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
@@ -449,7 +408,8 @@ private fun SymptomForm(
 @Composable
 private fun SymptomCard(
     registo: SymptomEntry,
-    onEliminar: () -> Unit
+    onEliminar: () -> Unit,
+    podeEliminar: Boolean
 ) {
 
     Card(
@@ -516,7 +476,8 @@ private fun SymptomCard(
             Spacer(Modifier.height(12.dp))
 
             TextButton(
-                onClick = onEliminar
+                onClick = onEliminar,
+                enabled = podeEliminar
             ) {
 
                 Text(

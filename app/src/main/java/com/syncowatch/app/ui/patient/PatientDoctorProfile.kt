@@ -17,11 +17,18 @@ import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
 
 
+data class DoctorProfileData(
+    val nome: String,
+    val especialidade: String? = null,
+    val emailProfissional: String? = null
+)
+
 @Composable
 fun PatientDoctorProfile(
     onVoltar: () -> Unit,
     onMensagens: () -> Unit,
-    onConsultas: () -> Unit
+    onConsultas: () -> Unit,
+    medico: DoctorProfileData? = null
 ) {
 
     Column(
@@ -87,7 +94,7 @@ fun PatientDoctorProfile(
                 Spacer(Modifier.height(14.dp))
 
                 Text(
-                    text = "Médico não associado",
+                    text = medico?.nome?.takeIf { it.isNotBlank() } ?: "Dados do médico indisponíveis",
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     color = SyncoWatchColors.AzulPetroleo
@@ -96,7 +103,11 @@ fun PatientDoctorProfile(
                 Spacer(Modifier.height(8.dp))
 
                 Text(
-                    text = "Os dados do seu médico serão apresentados após a associação da sua conta na plataforma SyncoWatch.",
+                    text = if (medico == null) {
+                        "Ainda não foi possível obter os dados do médico responsável. A associação será verificada quando a aplicação comunicar com o servidor."
+                    } else {
+                        "Profissional responsável pelo seu acompanhamento."
+                    },
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
                     color = SyncoWatchColors.TextoSecundario
@@ -131,17 +142,17 @@ fun PatientDoctorProfile(
 
                 DoctorProfileInfo(
                     titulo = "Nome",
-                    valor = "Não disponível"
+                    valor = medico?.nome?.takeIf { it.isNotBlank() } ?: "Não disponível"
                 )
 
                 DoctorProfileInfo(
                     titulo = "Especialidade",
-                    valor = "Não disponível"
+                    valor = medico?.especialidade?.takeIf { it.isNotBlank() } ?: "Não disponível"
                 )
 
                 DoctorProfileInfo(
-                    titulo = "Contacto profissional",
-                    valor = "Não disponível"
+                    titulo = "Email profissional",
+                    valor = medico?.emailProfissional?.takeIf { it.isNotBlank() } ?: "Não disponível"
                 )
             }
         }
@@ -191,7 +202,7 @@ fun PatientDoctorProfile(
         ) {
 
             Text(
-                text = "Esta página será atualizada automaticamente quando a aplicação estiver ligada ao servidor e existir um médico associado à conta.",
+                text = "As informações são disponibilizadas pelo servidor SyncoWatch. Quando existir ligação à API, serão apresentados os dados do médico associado à sua conta.",
                 modifier = Modifier.padding(16.dp),
                 fontSize = 12.sp,
                 lineHeight = 19.sp,

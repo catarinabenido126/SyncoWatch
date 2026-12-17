@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -20,72 +19,31 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.syncowatch.app.ui.SyncoWatchColors
 import com.syncowatch.app.ui.theme.SyncoWatchTheme
-import kotlinx.coroutines.launch
 
-// MODELO DE MENSAGEM
-
-private data class ChatMessage(
+// Mensagens recebidas da API. Não são criadas conversas fictícias na aplicação.
+data class PatientChatMessage(
     val id: Int,
     val texto: String,
     val enviadaPeloPaciente: Boolean
 )
 
-// MENSAGENS FICTÍCIAS
-
-private val mensagensDemonstracao = listOf(
-    ChatMessage(
-        id = 1,
-        texto = "Bom dia! Como se tem sentido nos últimos dias?",
-        enviadaPeloPaciente = false
-    ),
-    ChatMessage(
-        id = 2,
-        texto = "Bom dia, doutor. Tenho-me sentido bem, obrigada!",
-        enviadaPeloPaciente = true
-    ),
-    ChatMessage(
-        id = 3,
-        texto = "Ótimo! Continue a utilizar os dispositivos conforme as indicações.",
-        enviadaPeloPaciente = false
-    )
-)
-
 @Composable
 fun PatientMessages(
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    mensagens: List<PatientChatMessage> = emptyList(),
+    onEnviarMensagem: ((String) -> Unit)? = null,
+    aEnviar: Boolean = false
 ) {
-
-    var textoMensagem by remember {
-        mutableStateOf("")
-    }
-
-    val mensagens = remember {
-        mutableStateListOf<ChatMessage>().apply {
-            addAll(mensagensDemonstracao)
-        }
-    }
-
-    val listState = rememberLazyListState()
-    val coroutineScope = rememberCoroutineScope()
+    var textoMensagem by remember { mutableStateOf("") }
 
     fun enviarMensagem() {
         val texto = textoMensagem.trim()
-
-        if (texto.isNotEmpty()) {
-
-            mensagens.add(
-                ChatMessage(
-                    id = (mensagens.maxOfOrNull { it.id } ?: 0) + 1,
-                    texto = texto,
-                    enviadaPeloPaciente = true
-                )
-            )
-
-            textoMensagem = ""
-
-            coroutineScope.launch {
-                listState.animateScrollToItem(mensagens.lastIndex)
-            }
+        if (texto.isNotEmpty() && onEnviarMensagem != null && !aEnviar) {
+            // Envia o pedido ao responsável pela API.
+            // Não adiciona localmente uma mensagem como se tivesse sido entregue.
+            onEnviarMensagem(texto)
+            // O texto permanece até à confirmação do servidor; a camada superior
+            // deverá atualizar a lista e o estado de envio quando a API responder.
         }
     }
 
@@ -126,26 +84,14 @@ fun PatientMessages(
                 )
 
                 Text(
-                    text = "Conversa de demonstração",
+                    text = "Conversa com o médico",
                     fontSize = 12.sp,
                     color = SyncoWatchColors.TextoSecundario
                 )
             }
         }
 
-        // AVISO
-
-        Surface(
-            color = SyncoWatchColors.AzulClaro,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "DEMONSTRAÇÃO — As mensagens não são enviadas.",
-                modifier = Modifier.padding(12.dp),
-                fontSize = 12.sp,
-                color = SyncoWatchColors.AzulPetroleo
-            )
-        }
+        // A ausência de mensagens não implica que tenham sido recebidas mensagens.
 
         // LISTA DE MENSAGENS
 
@@ -153,16 +99,24 @@ fun PatientMessages(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            state = listState,
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
 
+            if (mensagens.isEmpty()) {
+                item {
+                    Text(
+                        text = "Ainda não existem mensagens disponíveis.",
+                        fontSize = 14.sp,
+                        color = SyncoWatchColors.TextoSecundario,
+                        modifier = Modifier.padding(vertical = 22.dp)
+                    )
+                }
+            }
             items(
                 items = mensagens,
                 key = { it.id }
             ) { mensagem ->
-
                 MessageBubble(mensagem)
             }
         }
@@ -179,13 +133,14 @@ fun PatientMessages(
         ) {
 
             OutlinedTextField(
+                enabled = onEnviarMensagem != null && !aEnviar,
                 value = textoMensagem,
                 onValueChange = {
                     textoMensagem = it
                 },
                 modifier = Modifier.weight(1f),
                 placeholder = {
-                    Text("Escreva uma mensagem...")
+                    Text(if (onEnviarMensagem == null) "Envio disponível após ligação ao servidor" else "Escreva uma mensagem...")
                 },
                 shape = RoundedCornerShape(20.dp),
                 maxLines = 4,
@@ -203,7 +158,7 @@ fun PatientMessages(
                 onClick = {
                     enviarMensagem()
                 },
-                enabled = textoMensagem.isNotBlank(),
+                enabled = textoMensagem.isNotBlank() && onEnviarMensagem != null && !aEnviar,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = SyncoWatchColors.AzulPetroleo
                 )
@@ -219,7 +174,7 @@ fun PatientMessages(
 
 @Composable
 private fun MessageBubble(
-    mensagem: ChatMessage
+    mensagem: PatientChatMessage
 ) {
 
     Row(

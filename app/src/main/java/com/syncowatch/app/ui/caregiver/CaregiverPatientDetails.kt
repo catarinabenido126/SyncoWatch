@@ -36,7 +36,12 @@ data class CaregiverPatientSummary(
 @Composable
 fun CaregiverPatientDetails(
     paciente: CaregiverPatientSummary,
-    onVoltar: () -> Unit
+    onVoltar: () -> Unit,
+    monitorizacao: CaregiverMonitoringData = CaregiverMonitoringData(),
+    historico: CaregiverHistoryState = CaregiverHistoryState.SemDados,
+    onAtualizarMonitorizacao: ((Int) -> Unit)? = null,
+    onPeriodoHistoricoAlterado: ((Int, String) -> Unit)? = null,
+    onAtualizarHistorico: ((Int) -> Unit)? = null
 ) {
 
     var ecraAtual by rememberSaveable(paciente.idPaciente) {
@@ -163,6 +168,8 @@ fun CaregiverPatientDetails(
 
             CaregiverMonitoring(
                 paciente = paciente,
+                dados = monitorizacao,
+                onAtualizar = onAtualizarMonitorizacao?.let { acao -> { acao(paciente.idPaciente) } },
                 onVoltar = {
                     ecraAtual = "principal"
                 }
@@ -172,6 +179,9 @@ fun CaregiverPatientDetails(
 
             CaregiverHistory(
                 paciente = paciente,
+                estado = historico,
+                onPeriodoAlterado = { periodo -> onPeriodoHistoricoAlterado?.invoke(paciente.idPaciente, periodo) },
+                onTentarNovamente = onAtualizarHistorico?.let { acao -> { acao(paciente.idPaciente) } },
                 onVoltar = {
                     ecraAtual = "principal"
                 }

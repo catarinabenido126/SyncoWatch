@@ -72,9 +72,9 @@ fun PatientCaregivers(
                     color = SyncoWatchColors.AzulClaro
                 ) {
                     Text(
-                        "Cada paciente deve ter um cuidador associado. " +
-                                "Este será automaticamente o seu contacto " +
-                                "de emergência.",
+                        "Pode associar um cuidador para receber os " +
+                                "alertas e acompanhar a sua monitorização. " +
+                                "Só pode existir um cuidador ativo de cada vez.",
                         modifier = Modifier.padding(16.dp),
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -132,10 +132,10 @@ fun PatientCaregivers(
                     color = SyncoWatchColors.AzulClaro
                 ) {
                     Text(
-                        "Se precisar de mudar de cuidador, " +
-                                "será necessário substituir a " +
-                                "associação atual. O histórico de " +
-                                "monitorização será mantido.",
+                        "A substituição do cuidador ainda não " +
+                                "está disponível nesta versão. " +
+                                "A associação atual não será alterada " +
+                                "a partir deste ecrã.",
                         modifier = Modifier.padding(16.dp),
                         fontSize = 13.sp,
                         lineHeight = 20.sp,
@@ -392,11 +392,11 @@ private fun PatientAddCaregiver(
                 color = SyncoWatchColors.AzulClaro
             ) {
                 Text(
-                    "O sistema irá verificar se o cuidador " +
-                            "já tem conta, utilizando o nome " +
-                            "completo e o número de telefone. " +
-                            "A relação é guardada apenas na " +
-                            "associação com o paciente.",
+                    "Após confirmar os dados, o servidor " +
+                            "irá verificar de forma segura se " +
+                            "o cuidador já possui uma conta. " +
+                            "A relação indicada ficará associada " +
+                            "apenas a este paciente.",
                     modifier = Modifier.padding(16.dp),
                     fontSize = 13.sp,
                     lineHeight = 20.sp,
@@ -488,21 +488,20 @@ private fun PatientAddCaregiver(
 
             CaregiverInfoCard(
                 titulo = "Se o cuidador já tiver conta",
-                descricao = "O Flask irá preparar um código " +
-                        "temporário de associação. O cuidador " +
-                        "deverá iniciar sessão na sua conta " +
-                        "e introduzi-lo em «Adicionar paciente»."
+                descricao = "Será disponibilizado um código temporário " +
+                        "de oito dígitos, válido por sete dias. " +
+                        "O cuidador deverá iniciar sessão e " +
+                        "introduzir o código em «Adicionar paciente»."
             )
 
             Spacer(Modifier.height(14.dp))
 
             CaregiverInfoCard(
                 titulo = "Se o cuidador ainda não tiver conta",
-                descricao = "O Flask irá criar uma conta " +
-                        "e gerar um nome de utilizador e uma " +
-                        "palavra-passe temporária. No primeiro " +
-                        "acesso, o cuidador terá de alterar " +
-                        "a palavra-passe e confirmar os seus dados."
+                descricao = "Será criada uma conta com nome de utilizador " +
+                        "e palavra-passe temporária. No primeiro " +
+                        "acesso, o cuidador terá de alterar a " +
+                        "palavra-passe antes de utilizar a aplicação."
             )
 
             Spacer(Modifier.height(20.dp))
@@ -533,8 +532,10 @@ private fun PatientAddCaregiver(
             Spacer(Modifier.height(10.dp))
 
             Text(
-                "A geração ficará disponível depois " +
-                        "da integração com a API Flask.",
+                "A associação só poderá ser iniciada " +
+                        "quando a aplicação estiver ligada " +
+                        "ao servidor. Ainda não foi enviado " +
+                        "nenhum convite.",
                 fontSize = 12.sp,
                 color = SyncoWatchColors.TextoSecundario
             )

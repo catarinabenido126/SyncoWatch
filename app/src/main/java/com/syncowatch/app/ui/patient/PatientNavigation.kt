@@ -16,6 +16,8 @@ import android.os.Handler
 import android.os.Looper
 import com.syncowatch.app.ble.SyncoDorsalBleManager
 import com.syncowatch.app.ble.SyncoDorsalPacket
+import com.syncowatch.app.ble.SyncoWatchEvento
+import com.syncowatch.app.data.BleLocalRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -56,6 +58,9 @@ fun PatientNavigation(
     )
 
     val context = LocalContext.current
+    val localRepository = remember(context.applicationContext) {
+        BleLocalRepository.get(context.applicationContext)
+    }
 
     var estadoRelogio by remember {
         mutableStateOf("Sem ligação")
@@ -71,10 +76,10 @@ fun PatientNavigation(
     var ultimaMedicao by remember {
         mutableStateOf<MedicaoRelogio?>(null)
     }
-
-    val handlerPrincipal = remember {
-        Handler(Looper.getMainLooper())
+    val medicoesDaSessao = remember {
+        mutableStateListOf<PatientHistoryReading>()
     }
+    val handlerPrincipal = remember { Handler(Looper.getMainLooper()) }
     // Alertas e eventos recebidos do relógio
 
     val alertasBle = remember {
@@ -84,140 +89,137 @@ fun PatientNavigation(
     val eventosBle = remember {
         mutableStateListOf<String>()
     }
+    // Reconstruir e apresentar os eventos guardados, com as mesmas regras dos eventos ao vivo.
+    fun apresentarEvento(evento: SyncoWatchEvento, contabilizar: Boolean) {
+        if (contabilizar) numeroEventos++
+        val tipo = evento.tipo
+        val nivel = evento.nivelAlerta
+        val dataHora = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
+            .format(Date(evento.recebidoEm))
+        val descricao = when (tipo) {
+            1 -> "Alteração do nível de alerta para $nivel"
+            2 -> "Estou bem — botão do relógio"
+            3 -> "Sinto-me mal — botão do relógio"
+            4 -> "Fim automático do alerta"
+            5 -> "Possível queda"
+            6 -> "SOS manual" // Só se o firmware enviar este código, ainda a confirmar.
+            else -> "Evento desconhecido ($tipo)"
+        }
+        eventosBle.add(0, "$dataHora · $descricao")
+        if (eventosBle.size > 30) eventosBle.removeAt(eventosBle.lastIndex)
+        val indiceAberto = alertasBle.indexOfFirst {
+            it.estado == PatientAlertStatus.ATIVO || it.estado == PatientAlertStatus.CONFIRMADO
+        }
+        when (tipo) {
+            1 -> if (nivel in 1..3) {
+                if (indiceAberto >= 0) {
+                    val anterior = alertasBle[indiceAberto]
+                    alertasBle[indiceAberto] = anterior.copy(nivel = nivel, estado = PatientAlertStatus.ATIVO)
+                } else {
+                    alertasBle.add(0, PatientAlert(
+                        id = (alertasBle.maxOfOrNull { it.id } ?: 0L) + 1L,
+                        tipo = PatientAlertType.RISCO_SINCOPE,
+                        nivel = nivel, dataHora = dataHora,
+                        descricao = "Alerta gerado pelo relógio.", estado = PatientAlertStatus.ATIVO
+                    ))
+                }
+            }
+            2 -> if (indiceAberto >= 0) {
+                val anterior = alertasBle[indiceAberto]
+                alertasBle[indiceAberto] = anterior.copy(
+                    estado = PatientAlertStatus.CONFIRMADO,
+                    respostaPaciente = PatientAlertResponse.ESTOU_BEM
+                )
+            }
+            3 -> if (indiceAberto >= 0) {
+                val anterior = alertasBle[indiceAberto]
+                alertasBle[indiceAberto] = anterior.copy(
+                    respostaPaciente = PatientAlertResponse.PRECISO_DE_AJUDA
+                )
+            }
+            4 -> if (indiceAberto >= 0) {
+                val anterior = alertasBle[indiceAberto]
+                alertasBle[indiceAberto] = anterior.copy(
+                    estado = PatientAlertStatus.RESOLVIDO,
+                    motivoResolucao = "Fim automático comunicado pelo relógio."
+                )
+            }
+            5, 6 -> alertasBle.add(0, PatientAlert(
+                id = (alertasBle.maxOfOrNull { it.id } ?: 0L) + 1L,
+                tipo = if (tipo == 5) PatientAlertType.QUEDA else PatientAlertType.SOS,
+                nivel = nivel.coerceIn(0, 3), dataHora = dataHora,
+                descricao = if (tipo == 5) "Possível queda reportada pelo relógio." else "SOS manual reportado pelo relógio.",
+                estado = PatientAlertStatus.ATIVO
+            ))
+        }
+    }
+
+    // Carrega do Room ao abrir a área do paciente. Sem valores fictícios.
+    LaunchedEffect(localRepository) {
+        localRepository.load { records ->
+            medicoesDaSessao.clear()
+            alertasBle.clear()
+            eventosBle.clear()
+            records.forEach { record ->
+                when (record.kind) {
+                    "WATCH_MEASUREMENT" -> medicoesDaSessao.add(PatientHistoryReading(
+                        recebidoEmMs = record.receivedAtMs,
+                        fc = record.heartRate?.takeIf { record.validSignal == true }?.toFloat(),
+                        spo2 = record.spo2?.takeIf { record.validSignal == true }?.toFloat(),
+                        rmssd = record.rmssd?.takeIf { record.validSignal == true }?.toFloat()
+                    ))
+                    "WATCH_EVENT" -> apresentarEvento(SyncoWatchEvento(
+                        sequencia = record.sequence,
+                        tipo = record.eventType ?: 0,
+                        nivelAlerta = record.alertLevel ?: 0,
+                        fcBpm = record.heartRate,
+                        spo2 = record.spo2,
+                        postura = record.posture,
+                        timestampRelogioMs = record.deviceTimestampMs,
+                        recebidoEm = record.receivedAtMs
+                    ), contabilizar = false)
+                }
+            }
+        }
+    }
     val bleManager = remember(context.applicationContext) {
         SyncoWatchBleManager(
             context = context.applicationContext,
             onEstado = { estado ->
                 estadoRelogio = estado
             },
-            onMedicao = { pacote ->
-                handlerPrincipal.post {
-                    numeroMedicoes++
-
-                    if (pacote.size == 14) {
-
-                        fun u8(i: Int) = pacote[i].toInt() and 0xFF
-
-                        val rmssd = u8(4) or (u8(5) shl 8)
-
-                        ultimaMedicao = MedicaoRelogio(
-                            fc = u8(2).takeUnless { it == 255 },
-                            spo2 = u8(3).takeUnless { it == 255 },
-                            rmssd = rmssd.takeUnless { it == 65535 },
-                            sqi = u8(6).takeUnless { it == 255 },
-                            postura = u8(7).takeUnless { it == 255 }
-                        )
-                    }
+            onMedicao = { raw ->
+                SyncoWatchBleManager.interpretarMedicao(raw)?.let { medicao ->
+                    localRepository.saveWatchMeasurement(medicao, raw)
                 }
             },
-            onEvento = { pacote ->
-                handlerPrincipal.post {
-                    numeroEventos++
+            onMedicaoInterpretada = { medicao ->
+                numeroMedicoes++
 
-                    if (pacote.size == 12) {
+                val leitura = MedicaoRelogio(
+                    fc = medicao.fcBpm.takeIf { medicao.sinalValido },
+                    spo2 = medicao.spo2.takeIf { medicao.sinalValido },
+                    rmssd = medicao.rmssdMs.takeIf { medicao.sinalValido },
+                    sqi = medicao.sqi,
+                    postura = medicao.postura.takeIf { medicao.dorsalConectado }
+                )
 
-                        fun u8(i: Int) = pacote[i].toInt() and 0xFF
+                ultimaMedicao = leitura
 
-                        val tipo = u8(2)
-                        val nivel = u8(3)
+                medicoesDaSessao.add(
+                    PatientHistoryReading(
+                        recebidoEmMs = System.currentTimeMillis(),
+                        fc = leitura.fc?.toFloat(),
+                        spo2 = leitura.spo2?.toFloat(),
+                        rmssd = leitura.rmssd?.toFloat()
+                    )
+                )
 
-                        val dataHora = SimpleDateFormat(
-                            "dd/MM/yyyy HH:mm:ss",
-                            Locale.getDefault()
-                        ).format(Date())
-
-                        val descricao = when (tipo) {
-                            1 -> "Alteração do nível de alerta para $nivel"
-                            2 -> "Estou bem — botão do relógio"
-                            3 -> "Sinto-me mal — botão do relógio"
-                            4 -> "Fim automático do alerta"
-                            5 -> "Possível queda"
-                            else -> "Evento desconhecido ($tipo)"
-                        }
-
-                        // Registar o evento recebido
-                        eventosBle.add(0, "$dataHora · $descricao")
-
-                        if (eventosBle.size > 30) {
-                            eventosBle.removeAt(eventosBle.lastIndex)
-                        }
-
-                        val indiceAberto = alertasBle.indexOfFirst {
-                            it.estado == PatientAlertStatus.ATIVO ||
-                                    it.estado == PatientAlertStatus.CONFIRMADO
-                        }
-
-                        when (tipo) {
-
-                            // Mudança do nível de alerta
-                            1 -> if (nivel in 1..3) {
-                                if (indiceAberto >= 0) {
-                                    val anterior = alertasBle[indiceAberto]
-
-                                    alertasBle[indiceAberto] = anterior.copy(
-                                        nivel = nivel,
-                                        estado = PatientAlertStatus.ATIVO
-                                    )
-                                } else {
-                                    alertasBle.add(
-                                        0,
-                                        PatientAlert(
-                                            id = (alertasBle.maxOfOrNull { it.id } ?: 0L) + 1L,
-                                            tipo = PatientAlertType.RISCO_SINCOPE,
-                                            nivel = nivel,
-                                            dataHora = dataHora,
-                                            descricao = "Alerta gerado pelo relógio.",
-                                            estado = PatientAlertStatus.ATIVO
-                                        )
-                                    )
-                                }
-                            }
-
-                            // Estou bem
-                            2 -> if (indiceAberto >= 0) {
-                                val anterior = alertasBle[indiceAberto]
-
-                                alertasBle[indiceAberto] = anterior.copy(
-                                    estado = PatientAlertStatus.CONFIRMADO,
-                                    respostaPaciente = PatientAlertResponse.ESTOU_BEM
-                                )
-                            }
-
-                            // Sinto-me mal
-                            3 -> if (indiceAberto >= 0) {
-                                val anterior = alertasBle[indiceAberto]
-
-                                alertasBle[indiceAberto] = anterior.copy(
-                                    respostaPaciente = PatientAlertResponse.PRECISO_DE_AJUDA
-                                )
-                            }
-
-                            // Fim automático
-                            4 -> if (indiceAberto >= 0) {
-                                val anterior = alertasBle[indiceAberto]
-
-                                alertasBle[indiceAberto] = anterior.copy(
-                                    estado = PatientAlertStatus.RESOLVIDO,
-                                    motivoResolucao = "Fim automático comunicado pelo relógio."
-                                )
-                            }
-
-                            // Possível queda
-                            5 -> {
-                                alertasBle.add(
-                                    0,
-                                    PatientAlert(
-                                        id = (alertasBle.maxOfOrNull { it.id } ?: 0L) + 1L,
-                                        tipo = PatientAlertType.QUEDA,
-                                        nivel = nivel.coerceIn(0, 3),
-                                        dataHora = dataHora,
-                                        descricao = "Possível queda reportada pelo relógio.",
-                                        estado = PatientAlertStatus.ATIVO
-                                    )
-                                )
-                            }
-                        }
-                    }
+            },
+            onEvento = { raw ->
+                SyncoWatchBleManager.interpretarEvento(raw)?.let { evento ->
+                    localRepository.saveWatchEvent(evento, raw)
+                    handlerPrincipal.post { apresentarEvento(evento, contabilizar = true) }
                 }
             }
         )
@@ -247,6 +249,7 @@ fun PatientNavigation(
             onPacote = { pacote ->
                 numeroPacotesDorsal++
                 ultimoPacoteDorsal = pacote
+                localRepository.saveDorsal(pacote)
             }
         )
     }
@@ -333,19 +336,27 @@ fun PatientNavigation(
 
                 0 -> PatientDashboard(
                     estadoRelogio = estadoRelogio,
-                    medicao = ultimaMedicao
+                    medicao = ultimaMedicao,
+                    estadoDorsal = estadoDorsal,
+                    posturaDorsal = ultimoPacoteDorsal?.postura,
+                    ultimoAlerta = alertasBle.firstOrNull()
                 )
 
-                // HISTÓRICO
+                1 -> PatientHistory(
+                    estado = PatientHistoryState.Disponivel(
+                        PatientHistoryData(
+                            medicoes = medicoesDaSessao.toList()
+                        )
+                    ),
+                    historicoDaSessao = false
+                )
 
-                1 -> PatientHistory()
-
-                    // ALERTAS
+                // ALERTAS
 
                 2 -> PatientAlerts(
                     alertas = alertasBle,
                     eventosRelogio = eventosBle
-                     )
+                )
                 // MÉDICO
 
                 3 -> {
